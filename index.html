@@ -1,0 +1,3126 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Küchenfreund – Mein digitales Rezeptbuch</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Fraunces -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tesseract.js v5 für automatische Texterkennung (OCR) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- PDF.js für direkte Textextraktion & Rendering von PDF-Dateien -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        if (typeof pdfjsLib !== 'undefined') {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Fraunces', 'serif'],
+                    },
+                    colors: {
+                        sand: {
+                            50: '#FAF8F5',
+                            100: '#F3EFEA',
+                            200: '#E6DFD5',
+                            300: '#D4C9B9',
+                            800: '#4A443C',
+                            900: '#2D2924',
+                        },
+                        sage: {
+                            50: '#F2F6F3',
+                            100: '#E1ECE4',
+                            200: '#C4D9C9',
+                            500: '#6B8E74',
+                            600: '#55755E',
+                            700: '#425C49',
+                        },
+                        terracotta: {
+                            50: '#FDF4F1',
+                            100: '#F9E4DD',
+                            500: '#C96D53',
+                            600: '#B0583F',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FAF8F5;
+            color: #2D2924;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .fade-in {
+            animation: fadeIn 0.2s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-config.js"></script>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sage-200 selection:text-sand-900">
+
+    <!-- Toast-Benachrichtigungen -->
+    <div id="toast-container" class="fixed top-4 inset-x-4 sm:inset-x-auto sm:right-6 z-50 flex flex-col gap-2 pointer-events-none max-w-sm mx-auto sm:mx-0"></div>
+
+    <!-- ========================================================= -->
+    <!-- KOPFZEILE & DESKTOP-NAVIGATION                            -->
+    <!-- ========================================================= -->
+    <header class="sticky top-0 z-30 bg-sand-50/90 backdrop-blur-md border-b border-sand-200/80">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <button onclick="switchTab('recipes')" class="flex items-center gap-2.5 text-left group focus:outline-none">
+                <div class="w-9 h-9 rounded-2xl bg-sage-600 text-white flex items-center justify-center shadow-xs group-hover:bg-sage-700 transition-colors">
+                    <i data-lucide="chef-hat" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <span class="font-serif text-xl font-semibold tracking-tight text-sand-900 block leading-none">Küchenfreund</span>
+                    <span class="text-[11px] text-sand-800/65 font-medium">Mein Rezeptbuch</span>
+                </div>
+            </button>
+
+            <nav class="hidden md:flex items-center gap-1.5 bg-sand-100 p-1 rounded-2xl border border-sand-200/60">
+                <button onclick="switchTab('recipes')" id="nav-desk-recipes" class="nav-desk-btn px-4 py-2 rounded-xl text-sm font-semibold bg-white text-sand-900 shadow-xs transition-all flex items-center gap-2">
+                    <i data-lucide="book-open" class="w-4 h-4"></i> Rezepte
+                </button>
+                <button onclick="switchTab('shopping')" id="nav-desk-shopping" class="nav-desk-btn px-4 py-2 rounded-xl text-sm font-medium text-sand-800/75 hover:text-sand-900 transition-all flex items-center gap-2 relative">
+                    <i data-lucide="shopping-basket" class="w-4 h-4"></i> Einkaufsliste
+                    <span id="badge-desk-shopping" class="hidden bg-terracotta-500 text-white text-[11px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+                </button>
+                <button onclick="switchTab('backup')" id="nav-desk-backup" class="nav-desk-btn px-4 py-2 rounded-xl text-sm font-medium text-sand-800/75 hover:text-sand-900 transition-all flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i> Backup & Info
+                </button>
+            </nav>
+
+            <button onclick="openRecipeForm()" class="bg-sage-600 hover:bg-sage-700 text-white text-sm font-semibold px-4 py-2.5 rounded-2xl shadow-xs active:scale-95 transition-all flex items-center gap-1.5 shrink-0">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Neues Rezept</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- HAUPTINHALT                                               -->
+    <!-- ========================================================= -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12">
+
+        <!-- ========================================================= -->
+        <!-- ANSICHT 1: REZEPTÜBERSICHT                                -->
+        <!-- ========================================================= -->
+        <section id="view-recipes" class="fade-in space-y-6">
+            <div class="space-y-3.5">
+                <div class="relative">
+                    <i data-lucide="search" class="w-5 h-5 text-sand-800/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <input type="text" id="search-input" oninput="renderRecipeGrid()" placeholder="Nach Rezepttitel oder Zutat suchen (z. B. Karotten, Zimt)..."
+                        class="w-full pl-11 pr-10 py-3.5 bg-white border border-sand-200 rounded-2xl text-sm sm:text-base text-sand-900 placeholder:text-sand-800/45 focus:outline-none focus:ring-2 focus:ring-sage-500 shadow-xs transition-all">
+                    <button id="clear-search-btn" onclick="clearSearch()" aria-label="Suche löschen" class="hidden absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-sand-800/50 hover:text-sand-900 rounded-xl">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div id="category-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <!-- Wird per JS befüllt -->
+                </div>
+            </div>
+
+            <div id="recipes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- Wird per JS befüllt -->
+            </div>
+
+            <div id="recipes-empty" class="hidden text-center py-16 px-4 bg-white rounded-3xl border border-sand-200/80">
+                <div class="w-14 h-14 rounded-2xl bg-sage-50 text-sage-600 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="book-open-check" class="w-7 h-7"></i>
+                </div>
+                <h3 class="font-serif text-xl font-semibold text-sand-900">Keine Rezepte gefunden</h3>
+                <p class="text-sm text-sand-800/70 mt-1 max-w-sm mx-auto">Passe deine Suche an oder lege direkt dein erstes eigenes Rezept an.</p>
+                <button onclick="openRecipeForm()" class="mt-5 inline-flex items-center gap-2 bg-sage-600 hover:bg-sage-700 text-white text-sm font-semibold px-5 py-2.5 rounded-2xl transition-colors">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Erstes Rezept anlegen
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ANSICHT 2: REZEPT-DETAILANSICHT & PORTIONENRECHNER        -->
+        <!-- ========================================================= -->
+        <section id="view-detail" class="hidden fade-in space-y-6">
+            <div class="flex items-center justify-between gap-2">
+                <button onclick="switchTab('recipes')" class="inline-flex items-center gap-1.5 text-sm font-semibold text-sand-800 hover:text-sand-900 bg-white border border-sand-200 px-3.5 py-2 rounded-2xl shadow-xs transition-colors">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i> Übersicht
+                </button>
+                <div class="flex items-center gap-2">
+                    <button id="btn-edit-recipe" class="inline-flex items-center gap-1.5 text-sm font-semibold text-sand-900 bg-white border border-sand-200 hover:bg-sand-100 px-3.5 py-2 rounded-2xl transition-colors">
+                        <i data-lucide="pencil" class="w-4 h-4"></i> Bearbeiten
+                    </button>
+                    <button id="btn-delete-recipe" aria-label="Rezept löschen" class="inline-flex items-center justify-center text-terracotta-600 bg-terracotta-50 hover:bg-terracotta-100 p-2.5 rounded-2xl transition-colors">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-sand-200/80 overflow-hidden shadow-sm">
+                <div id="detail-image-wrapper" class="hidden w-full max-h-80 sm:max-h-96 overflow-hidden bg-sand-100">
+                    <img id="detail-image" src="" alt="Rezeptfoto" class="w-full h-full object-cover">
+                </div>
+                <div class="p-5 sm:p-8 space-y-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="detail-category" class="text-xs font-semibold px-3 py-1 rounded-full bg-sage-100 text-sage-700"></span>
+                        <span id="detail-prep-time" class="hidden text-xs font-medium px-3 py-1 rounded-full bg-sand-100 text-sand-800 inline-flex items-center gap-1">
+                            <i data-lucide="clock" class="w-3.5 h-3.5 text-sage-600"></i> <span id="detail-prep-time-text"></span>
+                        </span>
+                        <span id="detail-base-portions-info" class="text-xs text-sand-800/65"></span>
+                    </div>
+                    <h1 id="detail-title" class="font-serif text-2xl sm:text-4xl font-semibold text-sand-900 leading-tight"></h1>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- Linke Spalte: Portionenrechner & Zutaten -->
+                <div class="lg:col-span-5 bg-white rounded-3xl border border-sand-200/80 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div class="flex items-center justify-between gap-2 pb-4 border-b border-sand-100">
+                        <div>
+                            <h2 class="font-serif text-xl font-semibold text-sand-900">Zutaten</h2>
+                            <p class="text-xs text-sand-800/65">Tippen zum Abhaken beim Kochen</p>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 bg-sand-100 p-1.5 rounded-2xl border border-sand-200/70">
+                            <button onclick="changePortions(-1)" aria-label="Weniger Portionen" class="w-8 h-8 rounded-xl bg-white text-sand-900 hover:bg-sage-50 font-bold flex items-center justify-center shadow-2xs active:scale-95 transition-all">
+                                <i data-lucide="minus" class="w-4 h-4"></i>
+                            </button>
+                            <div class="flex items-center px-1">
+                                <input type="number" id="portion-input" min="0.5" max="100" step="0.5" onchange="setPortions(this.value)"
+                                    class="w-11 text-center font-bold text-sm bg-transparent text-sand-900 focus:outline-none">
+                                <span class="text-xs font-medium text-sand-800/75 pr-1">Port.</span>
+                            </div>
+                            <button onclick="changePortions(1)" aria-label="Mehr Portionen" class="w-8 h-8 rounded-xl bg-white text-sand-900 hover:bg-sage-50 font-bold flex items-center justify-center shadow-2xs active:scale-95 transition-all">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <ul id="detail-ingredients-list" class="divide-y divide-sand-100">
+                        <!-- Wird per JS befüllt -->
+                    </ul>
+
+                    <div class="pt-2 space-y-2">
+                        <button onclick="addIngredientsToShopping(false)" class="w-full bg-sage-600 hover:bg-sage-700 text-white font-semibold text-sm py-3 px-4 rounded-2xl shadow-xs active:scale-98 transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="shopping-basket" class="w-4 h-4"></i> Alle Zutaten auf die Einkaufsliste
+                        </button>
+                        <button onclick="addIngredientsToShopping(true)" class="w-full bg-sand-100 hover:bg-sand-200/80 text-sand-900 font-medium text-xs py-2.5 px-4 rounded-2xl transition-colors">
+                            Nur nicht-abgehakte Zutaten übertragen
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Rechte Spalte: Zubereitung -->
+                <div class="lg:col-span-7 bg-white rounded-3xl border border-sand-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                    <div class="pb-3 border-b border-sand-100">
+                        <h2 class="font-serif text-xl font-semibold text-sand-900">Zubereitung</h2>
+                        <p class="text-xs text-sand-800/65">Schritte lassen sich einzeln abhaken</p>
+                    </div>
+                    <ol id="detail-steps-list" class="space-y-3">
+                        <!-- Wird per JS befüllt -->
+                    </ol>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ANSICHT 3: REZEPT ANLEGEN / BEARBEITEN                    -->
+        <!-- ========================================================= -->
+        <section id="view-form" class="hidden fade-in max-w-2xl mx-auto space-y-6 pb-8">
+            <div class="flex items-center justify-between">
+                <h2 id="form-heading" class="font-serif text-2xl sm:text-3xl font-semibold text-sand-900">Neues Rezept</h2>
+                <button type="button" onclick="cancelForm()" class="text-sm font-medium text-sand-800/75 hover:text-sand-900 px-3 py-1.5 rounded-xl">
+                    Abbrechen
+                </button>
+            </div>
+
+            <form id="recipe-form" onsubmit="saveRecipeForm(event)" class="space-y-6">
+                <input type="hidden" id="form-recipe-id">
+
+                <div class="bg-white rounded-3xl border border-sand-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                    <div>
+                        <label for="form-title" class="block text-xs font-semibold uppercase tracking-wider text-sand-800/70 mb-1.5">Rezepttitel *</label>
+                        <input type="text" id="form-title" required placeholder="z. B. Omas Apfelkuchen mit Zimtstreuseln"
+                            class="w-full px-4 py-3 bg-sand-50 border border-sand-200 rounded-2xl text-sm sm:text-base text-sand-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="form-category" class="block text-xs font-semibold uppercase tracking-wider text-sand-800/70 mb-1.5">Kategorie</label>
+                            <select id="form-category" class="w-full px-4 py-3 bg-sand-50 border border-sand-200 rounded-2xl text-sm text-sand-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">
+                                <option value="Hauptgerichte">Hauptgerichte</option>
+                                <option value="Backen & Süßes">Backen & Süßes</option>
+                                <option value="Salate & Bowls">Salate & Bowls</option>
+                                <option value="Frühstück">Frühstück</option>
+                                <option value="Snacks & Dips">Snacks & Dips</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="form-portions" class="block text-xs font-semibold uppercase tracking-wider text-sand-800/70 mb-1.5">Basis-Portionen *</label>
+                            <input type="number" id="form-portions" min="1" max="100" value="4" required
+                                class="w-full px-4 py-3 bg-sand-50 border border-sand-200 rounded-2xl text-sm text-sand-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">
+                        </div>
+                        <div>
+                            <label for="form-prep-time" class="block text-xs font-semibold uppercase tracking-wider text-sand-800/70 mb-1.5">Zubereitungszeit</label>
+                            <input type="text" id="form-prep-time" placeholder="z. B. 30 Min."
+                                class="w-full px-4 py-3 bg-sand-50 border border-sand-200 rounded-2xl text-sm text-sand-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-sand-800/70 mb-1.5">Rezeptfoto (optional)</label>
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                            <div id="form-image-preview-wrap" class="hidden relative w-full sm:w-40 h-32 rounded-2xl overflow-hidden border border-sand-200 shrink-0">
+                                <img id="form-image-preview" src="" alt="Vorschau" class="w-full h-full object-cover">
+                                <button type="button" onclick="removeFormImage()" aria-label="Foto entfernen" class="absolute top-2 right-2 bg-sand-900/75 text-white p-1.5 rounded-xl hover:bg-terracotta-600 transition-colors">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                            <div class="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <input type="file" id="form-camera-input" accept="image/*" capture="environment" class="sr-only" onchange="handleImageUpload(event)">
+                                <input type="file" id="form-image-input" accept="image/*" class="sr-only" onchange="handleImageUpload(event)">
+                                <button type="button" onclick="openCameraModal('recipe')"
+                                    class="cursor-pointer border-2 border-dashed border-sage-500/45 hover:border-sage-600 bg-sage-50/60 hover:bg-sage-50 rounded-2xl p-4 text-center transition-colors">
+                                    <i data-lucide="camera" class="w-6 h-6 text-sage-700 mx-auto mb-1"></i>
+                                    <span class="text-sm font-semibold text-sand-900 block">Foto aufnehmen</span>
+                                    <span class="text-[11px] text-sand-800/60">Kamera direkt öffnen</span>
+                                </button>
+                                <label for="form-image-input"
+                                    class="cursor-pointer border-2 border-dashed border-sand-300 hover:border-sage-500 bg-sand-50/70 hover:bg-sage-50/40 rounded-2xl p-4 text-center transition-colors block">
+                                    <i data-lucide="image-plus" class="w-6 h-6 text-sage-600 mx-auto mb-1"></i>
+                                    <span class="text-sm font-semibold text-sand-900 block">Datei auswählen</span>
+                                    <span class="text-[11px] text-sand-800/60">Aus Galerie / Ordner</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Foto- & Text-Import-Assistent (Zuschneide-Bereich + OCR + Text-Parser) -->
+                <div class="bg-sage-50/80 rounded-3xl border border-sage-500/25 p-5 sm:p-6 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-bold text-sage-700 flex items-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4"></i> Foto-, PDF- & Text-Import-Assistent
+                            </h3>
+                            <p class="text-xs text-sand-800/75 mt-0.5">Fotografiere ein Rezept direkt ab, wähle einen Bildausschnitt oder lies eine PDF-Datei aus.</p>
+                        </div>
+                        <button type="button" onclick="toggleImportBox()" id="toggle-import-btn" class="text-xs font-semibold text-sage-700 bg-white px-3 py-1.5 rounded-xl border border-sage-500/20 shrink-0">
+                            Öffnen
+                        </button>
+                    </div>
+
+                    <div id="smart-import-area" class="hidden space-y-3 pt-1">
+                        <div class="bg-white border border-sage-500/30 rounded-2xl p-3.5 space-y-2.5">
+                            <input type="file" id="ocr-camera-input" accept="image/*" capture="environment" class="sr-only" onchange="handleOcrImageSelection(event)">
+                            <input type="file" id="ocr-image-input" accept="image/*" class="sr-only" onchange="handleOcrImageSelection(event)">
+                            <input type="file" id="pdf-file-input" accept=".pdf,application/pdf" class="sr-only" onchange="handlePdfSelection(event)">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                <div class="text-xs text-sand-800/80">
+                                    <span class="font-semibold text-sand-900 block">Kamera, Screenshot, Story, Handschrift oder PDF</span>
+                                    <span>Tipp: Bei Instagram-Stories & Handschrift den <strong>KI-Scan</strong> nutzen</span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                    <button type="button" onclick="openCameraModal('import-ai')" id="ai-camera-btn"
+                                        class="bg-sage-600 hover:bg-sage-700 text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0">
+                                        <i data-lucide="camera" class="w-4 h-4"></i>
+                                        <span>Foto aufnehmen (KI)</span>
+                                    </button>
+                                    <label for="ocr-image-input" onclick="prepareImageScanMode('ai')" id="ai-handwriting-btn"
+                                        class="cursor-pointer bg-sand-900 hover:bg-sand-800 text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0">
+                                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                        <span>Bild / Story / Handschrift (KI)</span>
+                                    </label>
+                                    <label for="ocr-image-input" onclick="prepareImageScanMode('ocr')" id="ocr-upload-btn"
+                                        class="cursor-pointer bg-sage-100 hover:bg-sage-200 text-sage-700 font-semibold text-xs px-3.5 py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0">
+                                        <i data-lucide="crop" class="w-4 h-4"></i>
+                                        <span>Bereich scannen (OCR)</span>
+                                    </label>
+                                    <label for="pdf-file-input" id="pdf-upload-btn"
+                                        class="cursor-pointer bg-terracotta-50 hover:bg-terracotta-100 text-terracotta-600 border border-terracotta-100 font-semibold text-xs px-3.5 py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0">
+                                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                                        <span>PDF auslesen</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <label class="flex items-center gap-2 text-xs text-sand-800/80 pt-1 cursor-pointer select-none">
+                                <input type="checkbox" id="normalize-caps-checkbox" checked
+                                    class="w-4 h-4 rounded border-sand-300 text-sage-600 focus:ring-sage-500">
+                                <span>Reine Großbuchstaben-Texte automatisch in normale deutsche Rechtschreibung umwandeln</span>
+                            </label>
+
+                            <!-- Vorschau des zuletzt zugeschnittenen OCR-/KI-Ausschnitts -->
+                            <div id="ocr-cropped-preview-wrap" class="hidden flex items-center gap-3 pt-1">
+                                <img id="ocr-cropped-preview" src="" alt="Zugeschnittener Ausschnitt" class="w-16 h-16 rounded-xl object-cover border border-sand-200 shrink-0">
+                                <div class="text-xs">
+                                    <span class="font-semibold text-sand-900 block">Zugeschnittener Ausschnitt</span>
+                                    <span class="text-[11px] text-sand-800/65 block">Für erneuten Zuschnitt neu wählen</span>
+                                </div>
+                            </div>
+
+                            <!-- OCR Fortschrittsanzeige -->
+                            <div id="ocr-progress-wrap" class="hidden space-y-1.5 pt-1">
+                                <div class="flex items-center justify-between text-xs font-medium text-sage-700">
+                                    <span id="ocr-status-text">Ausgewählter Bereich wird vorbereitet...</span>
+                                    <span id="ocr-percent-text">0%</span>
+                                </div>
+                                <div class="w-full h-2 bg-sand-100 rounded-full overflow-hidden">
+                                    <div id="ocr-progress-bar" class="h-full bg-sage-600 transition-all duration-200" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <textarea id="smart-import-text" rows="5" placeholder="Erkannter Text aus deinem gewählten Bereich erscheint hier (oder eigenen Text einfügen):&#10;Für die Creme&#10;500g Mascarpone cremig rühren, dann 250g Quark dazu. Erdbeermarmelade dazu geben.&#10;Vanillezucker abschmecken."
+                            class="w-full p-3.5 bg-white border border-sage-500/30 rounded-2xl text-sm text-sand-900 focus:outline-none focus:ring-2 focus:ring-sage-500"></textarea>
+
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="parseFlowTextToBoth()" class="bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors flex items-center gap-1.5">
+                                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Fließtext aufteilen (Zutaten & Schritte)
+                            </button>
+                            <button type="button" onclick="parseSmartText(false)" class="bg-sage-600 hover:bg-sage-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors">
+                                Als Zutaten übernehmen
+                            </button>
+                            <button type="button" onclick="parseSmartText(true)" class="bg-white hover:bg-sand-100 text-sand-900 border border-sand-200 text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors">
+                                Zutaten ersetzen
+                            </button>
+                            <button type="button" onclick="applyTextToSteps()" class="bg-white hover:bg-sand-100 text-sage-700 border border-sage-500/30 text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors">
+                                Als Zubereitung übernehmen
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Strukturierte Zutaten-Eingabe -->
+                <div class="bg-white rounded-3xl border border-sand-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                    <div>
+                        <h3 class="font-serif text-lg font-semibold text-sand-900">Zutaten & Abschnitte</h3>
+                        <p class="text-xs text-sand-800/65">Gliedere Zutaten optional mit Überschriften (z. B. „Für den Teig“). Menge leer lassen bei Angaben wie „1 Prise Salz“.</p>
+                    </div>
+
+                    <div id="form-ingredients-container" class="space-y-2.5">
+                        <!-- Dynamische Zutaten- und Überschrifts-Zeilen -->
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button type="button" onclick="addIngredientRow()" class="w-full py-2.5 px-4 rounded-2xl border border-dashed border-sand-300 text-sm font-semibold text-sage-700 hover:bg-sage-50 transition-colors flex items-center justify-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Zutat hinzufügen
+                        </button>
+                        <button type="button" onclick="addIngredientHeadingRow()" class="w-full py-2.5 px-4 rounded-2xl border border-dashed border-sage-500/40 bg-sage-50/40 text-sm font-semibold text-sage-700 hover:bg-sage-50 transition-colors flex items-center justify-center gap-1.5">
+                            <i data-lucide="heading-2" class="w-4 h-4"></i> Überschrift hinzufügen
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Zubereitungsschritte -->
+                <div class="bg-white rounded-3xl border border-sand-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                    <div>
+                        <h3 class="font-serif text-lg font-semibold text-sand-900">Zubereitungsschritte & Abschnitte *</h3>
+                        <p class="text-xs text-sand-800/65 mt-0.5">Füge einzelne Arbeitsschritte hinzu und unterteile sie bei Bedarf mit Zwischenüberschriften.</p>
+                    </div>
+
+                    <div id="form-steps-container" class="space-y-2.5">
+                        <!-- Dynamische Schritt- und Überschrifts-Zeilen -->
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button type="button" onclick="addStepRow()" class="w-full py-2.5 px-4 rounded-2xl border border-dashed border-sand-300 text-sm font-semibold text-sage-700 hover:bg-sage-50 transition-colors flex items-center justify-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Schritt hinzufügen
+                        </button>
+                        <button type="button" onclick="addStepHeadingRow()" class="w-full py-2.5 px-4 rounded-2xl border border-dashed border-sage-500/40 bg-sage-50/40 text-sm font-semibold text-sage-700 hover:bg-sage-50 transition-colors flex items-center justify-center gap-1.5">
+                            <i data-lucide="heading-2" class="w-4 h-4"></i> Überschrift hinzufügen
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" onclick="cancelForm()" class="px-5 py-3 rounded-2xl text-sm font-semibold text-sand-800 bg-white border border-sand-200 hover:bg-sand-100">
+                        Abbrechen
+                    </button>
+                    <button type="submit" class="px-6 py-3 rounded-2xl text-sm font-semibold text-white bg-sage-600 hover:bg-sage-700 shadow-sm active:scale-95 transition-all flex items-center gap-2">
+                        <i data-lucide="check" class="w-4 h-4"></i> Rezept speichern
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ANSICHT 4: EINKAUFSLISTE                                  -->
+        <!-- ========================================================= -->
+        <section id="view-shopping" class="hidden fade-in space-y-5 pb-8">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-serif text-2xl font-semibold text-sand-900">Einkaufsliste</h2>
+                    <p class="text-xs text-sand-800/70 mt-0.5">Umgerechnete Zutaten aus deinen Rezepten & eigene Einträge</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="clearCheckedShopping()" id="btn-clear-checked" class="hidden text-xs font-semibold bg-white border border-sand-200 text-sand-900 hover:bg-sand-100 px-3.5 py-2 rounded-xl transition-colors">
+                        Abgehakte löschen
+                    </button>
+                    <button onclick="clearAllShopping()" id="btn-clear-all-shopping" class="hidden text-xs font-semibold bg-terracotta-50 border border-terracotta-100 text-terracotta-600 hover:bg-terracotta-100 px-3.5 py-2 rounded-xl transition-colors">
+                        Liste leeren
+                    </button>
+                </div>
+            </div>
+
+            <form onsubmit="addManualShoppingItem(event)" class="flex gap-2">
+                <input type="text" id="manual-shopping-input" placeholder="Eigenen Artikel hinzufügen (z. B. Hafermilch, Zitronen)..."
+                    class="flex-1 px-4 py-3 bg-white border border-sand-200 rounded-2xl text-sm text-sand-900 focus:outline-none focus:ring-2 focus:ring-sage-500 shadow-sm">
+                <button type="submit" class="bg-sage-600 hover:bg-sage-700 text-white font-semibold text-sm px-4 py-3 rounded-2xl shadow-sm active:scale-95 transition-all shrink-0 flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i> <span class="hidden sm:inline">Hinzufügen</span>
+                </button>
+            </form>
+
+            <div id="shopping-list-container" class="bg-white rounded-3xl border border-sand-200/80 divide-y divide-sand-100 shadow-sm overflow-hidden">
+                <!-- Wird per JS befüllt -->
+            </div>
+
+            <div id="shopping-empty" class="hidden text-center py-14 px-4 bg-white rounded-3xl border border-sand-200/80">
+                <div class="w-14 h-14 rounded-2xl bg-sand-100 text-sand-800/60 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="shopping-bag" class="w-7 h-7"></i>
+                </div>
+                <h3 class="font-serif text-lg font-semibold text-sand-900">Deine Einkaufsliste ist leer</h3>
+                <p class="text-sm text-sand-800/70 mt-1 max-w-xs mx-auto">Öffne ein Rezept, stelle die gewünschten Portionen ein und übertrage die Zutaten hierher.</p>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ANSICHT 5: BACKUP, EXPORT & NFC-ANLEITUNG                 -->
+        <!-- ========================================================= -->
+        <section id="view-backup" class="hidden fade-in space-y-6 pb-8">
+            <div>
+                <h2 class="font-serif text-2xl font-semibold text-sand-900">Backup, App-Download & NFC-Setup</h2>
+                <p class="text-xs text-sand-800/70 mt-0.5">Deine Rezepte gehören dir – lokal gespeichert, jederzeit sicherbar</p>
+            </div>
+
+            <div class="bg-white rounded-3xl border-2 border-sage-500/40 p-5 sm:p-6 shadow-sm space-y-4">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-2xl bg-sage-100 text-sage-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="file-down" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-serif text-lg font-semibold text-sand-900">1. App dauerhaft als HTML-Datei speichern</h3>
+                        <p class="text-sm text-sand-800/75 mt-1 leading-relaxed">
+                            Lade diese komplette Web-App inklusive deiner aktuell gespeicherten Rezepte als eigenständige <code class="bg-sand-100 px-1.5 py-0.5 rounded text-xs">rezeptbuch.html</code>-Datei herunter. So bist du völlig unabhängig von temporären Links, kannst die Datei direkt auf dem Handy öffnen oder kostenlos online hosten.
+                        </p>
+                    </div>
+                </div>
+                <button onclick="downloadStandaloneHTML()" class="w-full sm:w-auto bg-sage-600 hover:bg-sage-700 text-white font-semibold text-sm py-3 px-5 rounded-2xl shadow-sm transition-colors flex items-center justify-center gap-2">
+                    <i data-lucide="download" class="w-4 h-4"></i> App als „rezeptbuch.html“ herunterladen
+                </button>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-sand-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-2xl bg-terracotta-100 text-terracotta-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="database" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-serif text-lg font-semibold text-sand-900">2. Rezept-Backup (JSON Export & Import)</h3>
+                        <p class="text-sm text-sand-800/75 mt-1 leading-relaxed">
+                            Sichere deine komplette Rezeptsammlung inklusive komprimierter Fotos als <code class="bg-sand-100 px-1.5 py-0.5 rounded text-xs">kuechenfreund-backup.json</code> (z. B. in deinem Google Drive) oder spiele ein bestehendes Backup auf einem neuen Gerät wieder ein.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <button onclick="exportBackupJSON()" class="bg-sand-900 hover:bg-sand-800 text-white font-semibold text-sm py-3 px-4 rounded-2xl shadow-sm transition-colors flex items-center justify-center gap-2">
+                        <i data-lucide="file-json" class="w-4 h-4"></i> JSON-Backup exportieren
+                    </button>
+
+                    <label class="cursor-pointer bg-sand-100 hover:bg-sand-200 text-sand-900 font-semibold text-sm py-3 px-4 rounded-2xl transition-colors flex items-center justify-center gap-2">
+                        <i data-lucide="upload" class="w-4 h-4"></i> JSON-Backup importieren
+                        <input type="file" accept=".json,application/json" class="hidden" onchange="importBackupJSON(event)">
+                    </label>
+                </div>
+                <p id="storage-stats" class="text-xs text-sand-800/60 text-center pt-1"></p>
+            </div>
+
+            <div class="bg-sage-50/70 rounded-3xl border border-sage-500/20 p-5 sm:p-6 space-y-3">
+                <h3 class="font-serif text-lg font-semibold text-sage-700 flex items-center gap-2">
+                    <i data-lucide="nfc" class="w-5 h-5"></i> 3. So verbindest du deinen NFC-Küchenanhänger
+                </h3>
+                <ol class="text-sm text-sand-800/85 space-y-2 list-decimal list-inside leading-relaxed">
+                    <li>Lade deine heruntergeladene <code class="bg-white px-1.5 py-0.5 rounded text-xs border border-sand-200">rezeptbuch.html</code> kostenlos bei einem Static-Hoster (z. B. <strong>Netlify Drop</strong> oder <strong>GitHub Pages</strong>) hoch, um deine eigene feste Web-Adresse (<code class="text-xs">https://...</code>) zu erhalten.</li>
+                    <li>Öffne diese Adresse auf dem Smartphone in Chrome und wähle im Browser-Menü <strong>„Zum Startbildschirm hinzufügen“</strong>.</li>
+                    <li>Schreibe dieselbe Web-Adresse mit der kostenlosen App <strong>NFC Tools</strong> auf einen NTAG213/215-Sticker in deiner Küche.</li>
+                </ol>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- LIVE-KAMERA-DIALOG (FÜR HANDY-KAMERA DIREKT IN DER APP)   -->
+    <!-- ========================================================= -->
+    <div id="camera-modal" class="hidden fixed inset-0 z-50 bg-sand-900/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-sand-200 flex flex-col fade-in">
+            <div class="px-5 py-4 border-b border-sand-200 flex items-center justify-between gap-3">
+                <div>
+                    <h3 class="font-serif text-lg sm:text-xl font-semibold text-sand-900">Foto aufnehmen</h3>
+                    <p class="text-xs text-sand-800/70">Halte das Rezept ruhig vor die Kamera und tippe auf Auslösen</p>
+                </div>
+                <button type="button" onclick="closeCameraModal()" aria-label="Kamera schließen" class="p-2 rounded-xl text-sand-800/60 hover:text-sand-900 hover:bg-sand-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="relative bg-black aspect-[3/4] sm:aspect-video max-h-[60vh] flex items-center justify-center overflow-hidden">
+                <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                <div class="absolute inset-4 border-2 border-white/40 rounded-2xl pointer-events-none"></div>
+            </div>
+
+            <div class="px-5 py-4 bg-sand-50 border-t border-sand-200 flex items-center justify-between gap-3">
+                <button type="button" onclick="switchCameraFacingMode()" class="px-3.5 py-2.5 rounded-2xl text-xs font-semibold bg-white border border-sand-200 text-sand-900 hover:bg-sand-100 flex items-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Kamera drehen
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeCameraModal()" class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-sand-800 bg-white border border-sand-200 hover:bg-sand-100">
+                        Abbrechen
+                    </button>
+                    <button type="button" onclick="captureCameraPhoto()" class="px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-white bg-sage-600 hover:bg-sage-700 shadow-sm flex items-center gap-2">
+                        <i data-lucide="camera" class="w-4 h-4"></i> Auslösen
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- VISUELLER ZUSCHNEIDE-DIALOG (CROP-MODAL) VOR OCR          -->
+    <!-- ========================================================= -->
+    <div id="crop-modal" class="hidden fixed inset-0 z-50 bg-sand-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-sand-200 fade-in">
+            <!-- Kopfzeile -->
+            <div class="px-5 py-4 border-b border-sand-200 flex items-center justify-between gap-3">
+                <div>
+                    <h3 class="font-serif text-lg sm:text-xl font-semibold text-sand-900">Rezeptbereich auswählen</h3>
+                    <p class="text-xs text-sand-800/70">Ziehe den Rahmen über den gewünschten Text oder ziehe an den Ecken/Rändern</p>
+                </div>
+                <button type="button" onclick="closeCropModal()" aria-label="Zuschneiden abbrechen" class="p-2 rounded-xl text-sand-800/60 hover:text-sand-900 hover:bg-sand-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Interaktive Zuschneide-Fläche -->
+            <div class="flex-1 bg-sand-900/95 p-4 flex items-center justify-center overflow-auto select-none">
+                <div id="crop-stage" class="relative inline-block max-w-full touch-none">
+                    <img id="crop-source-image" src="" alt="Zu zuschneidendes Bild" class="block max-w-full max-h-[54vh] w-auto h-auto rounded-xl pointer-events-none select-none">
+
+                    <!-- Abdunkelung außerhalb des Auswahlrahmens (4 Masken-Elemente für saubere Interaktion) -->
+                    <div id="crop-mask-top" class="absolute left-0 right-0 top-0 bg-sand-950/65 pointer-events-none"></div>
+                    <div id="crop-mask-bottom" class="absolute left-0 right-0 bottom-0 bg-sand-950/65 pointer-events-none"></div>
+                    <div id="crop-mask-left" class="absolute left-0 bg-sand-950/65 pointer-events-none"></div>
+                    <div id="crop-mask-right" class="absolute right-0 bg-sand-950/65 pointer-events-none"></div>
+
+                    <!-- Auswahlrahmen -->
+                    <div id="crop-box" onpointerdown="startCropDrag(event, 'move')"
+                        class="absolute border-2 border-sage-200 bg-sage-500/10 cursor-move shadow-[0_0_0_1px_rgba(45,41,36,0.45)]">
+                        <!-- Drittel-Hilfslinien -->
+                        <div class="w-full h-full grid grid-cols-3 grid-rows-3 pointer-events-none">
+                            <div class="border-r border-b border-white/25"></div>
+                            <div class="border-r border-b border-white/25"></div>
+                            <div class="border-b border-white/25"></div>
+                            <div class="border-r border-b border-white/25"></div>
+                            <div class="border-r border-b border-white/25"></div>
+                            <div class="border-b border-white/25"></div>
+                            <div class="border-r border-white/25"></div>
+                            <div class="border-r border-white/25"></div>
+                            <div></div>
+                        </div>
+
+                        <!-- 8 Resize-Handles (4 Ecken + 4 Kanten) für komfortables Ziehen mit Maus & Finger -->
+                        <div onpointerdown="startCropDrag(event, 'nw')" class="w-6 h-6 -top-3 -left-3 absolute cursor-nwse-resize flex items-center justify-center">
+                            <span class="w-3.5 h-3.5 rounded-full bg-white border-2 border-sage-700 shadow-xs"></span>
+                        </div>
+                        <div onpointerdown="startCropDrag(event, 'ne')" class="w-6 h-6 -top-3 -right-3 absolute cursor-nesw-resize flex items-center justify-center">
+                            <span class="w-3.5 h-3.5 rounded-full bg-white border-2 border-sage-700 shadow-xs"></span>
+                        </div>
+                        <div onpointerdown="startCropDrag(event, 'sw')" class="w-6 h-6 -bottom-3 -left-3 absolute cursor-nesw-resize flex items-center justify-center">
+                            <span class="w-3.5 h-3.5 rounded-full bg-white border-2 border-sage-700 shadow-xs"></span>
+                        </div>
+                        <div onpointerdown="startCropDrag(event, 'se')" class="w-6 h-6 -bottom-3 -right-3 absolute cursor-nwse-resize flex items-center justify-center">
+                            <span class="w-3.5 h-3.5 rounded-full bg-white border-2 border-sage-700 shadow-xs"></span>
+                        </div>
+
+                        <div onpointerdown="startCropDrag(event, 'n')" class="h-5 -top-2.5 left-4 right-4 absolute cursor-ns-resize flex items-center justify-center">
+                            <span class="w-7 h-1.5 rounded-full bg-white/95 border border-sage-700/60"></span>
+                        </div>
+                        <div onpointerdown="startCropDrag(event, 's')" class="h-5 -bottom-2.5 left-4 right-4 absolute cursor-ns-resize flex items-center justify-center">
+                            <span class="w-7 h-1.5 rounded-full bg-white/95 border border-sage-700/60"></span>
+                        </div>
+                        <div onpointerdown="startCropDrag(event, 'w')" class="w-5 -left-2.5 top-4 bottom-4 absolute cursor-ew-resize flex items-center justify-center">
+                            <span class="w-1.5 h-7 rounded-full bg-white/95 border border-sage-700/60"></span>
+                        </div>
+                        <div onpointerdown="startCropDrag(event, 'e')" class="w-5 -right-2.5 top-4 bottom-4 absolute cursor-ew-resize flex items-center justify-center">
+                            <span class="w-1.5 h-7 rounded-full bg-white/95 border border-sage-700/60"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Schnellauswahl & Aktionen -->
+            <div class="px-5 py-4 bg-sand-50 border-t border-sand-200 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="applyCropPreset('center')" class="px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-sand-200 text-sand-900 hover:bg-sand-100">
+                        Mitte (60%)
+                    </button>
+                    <button type="button" onclick="applyCropPreset('full')" class="px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-sand-200 text-sand-900 hover:bg-sand-100">
+                        Ganzes Bild
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2.5">
+                    <button type="button" onclick="closeCropModal()" class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-sand-800 bg-white border border-sand-200 hover:bg-sand-100">
+                        Abbrechen
+                    </button>
+                    <button type="button" onclick="confirmCropAndScan()" class="px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-white bg-sage-600 hover:bg-sage-700 shadow-xs flex items-center gap-2">
+                        <i data-lucide="scan-text" class="w-4 h-4"></i> <span id="crop-confirm-label">Bereich zuschneiden &amp; scannen</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bestätigungs-Modal -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-sand-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl border border-sand-200 space-y-4 fade-in">
+            <h3 id="confirm-title" class="font-serif text-xl font-semibold text-sand-900">Bist du sicher?</h3>
+            <p id="confirm-message" class="text-sm text-sand-800/80 leading-relaxed"></p>
+            <div class="flex justify-end gap-2.5 pt-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2.5 rounded-2xl text-sm font-semibold text-sand-800 bg-sand-100 hover:bg-sand-200">
+                    Abbrechen
+                </button>
+                <button id="confirm-yes-btn" class="px-4 py-2.5 rounded-2xl text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600">
+                    Löschen
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Untere Tab-Leiste für Smartphones -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-sand-200 px-2 py-1.5 flex items-center justify-around">
+        <button onclick="switchTab('recipes')" id="nav-mob-recipes" class="nav-mob-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl text-xs font-medium transition-colors">
+            <i data-lucide="book-open" class="w-5 h-5 mb-0.5"></i>
+            <span>Rezepte</span>
+        </button>
+        <button onclick="switchTab('shopping')" id="nav-mob-shopping" class="nav-mob-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl text-xs font-medium transition-colors relative">
+            <div class="relative">
+                <i data-lucide="shopping-basket" class="w-5 h-5 mb-0.5"></i>
+                <span id="badge-mob-shopping" class="hidden absolute -top-1.5 -right-2.5 bg-terracotta-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+            </div>
+            <span>Einkauf</span>
+        </button>
+        <button onclick="switchTab('backup')" id="nav-mob-backup" class="nav-mob-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl text-xs font-medium transition-colors">
+            <i data-lucide="shield-check" class="w-5 h-5 mb-0.5"></i>
+            <span>Backup</span>
+        </button>
+    </nav>
+
+    <!-- Eingebetteter Standard-Datensatz (wird beim HTML-Export automatisch mit deinen Rezepten aktualisiert) -->
+    <script id="embedded-recipes-data" type="application/json">
+[
+  {
+    "id": "demo-zitronen-cheesecake-schnitten",
+    "title": "Cremige Zitronen-Cheesecake-Schnitten",
+    "category": "Backen & Süßes",
+    "prepTime": "55 Min. (+ Kühlzeit)",
+    "basePortions": 8,
+    "image": "",
+    "ingredients": [
+      { "type": "heading", "title": "Für den Mürbeteigboden" },
+      { "type": "item", "amount": 200, "unit": "g", "name": "Weizenmehl (Type 405)" },
+      { "type": "item", "amount": 100, "unit": "g", "name": "kalte Butter in Würfeln" },
+      { "type": "item", "amount": 60, "unit": "g", "name": "Zucker" },
+      { "type": "item", "amount": 1, "unit": "Stück", "name": "Eigelb" },
+      { "type": "item", "amount": null, "unit": "", "name": "1 Prise Salz" },
+      { "type": "heading", "title": "Für die Zitronen-Frischkäse-Füllung" },
+      { "type": "item", "amount": 400, "unit": "g", "name": "Doppelrahmfrischkäse" },
+      { "type": "item", "amount": 150, "unit": "g", "name": "Schmand oder Crème fraîche" },
+      { "type": "item", "amount": 90, "unit": "g", "name": "Zucker" },
+      { "type": "item", "amount": 2, "unit": "Stück", "name": "Eier (Größe M)" },
+      { "type": "item", "amount": 1, "unit": "Stück", "name": "Bio-Zitrone (Abrieb & Saft)" },
+      { "type": "item", "amount": 1, "unit": "EL", "name": "Speisestärke" }
+    ],
+    "steps": [
+      { "type": "heading", "title": "Für den Mürbeteigboden" },
+      { "type": "step", "text": "Mehl, kalte Butterwürfel, Zucker, Eigelb und Salz rasch zu einem glatten Mürbeteig verkneten und 20 Minuten kalt stellen." },
+      { "type": "step", "text": "Den Teig in eine mit Backpapier ausgelegte Form (ca. 20 × 20 cm) drücken, mehrfach mit einer Gabel einstechen und bei 180 °C (Ober-/Unterhitze) 12 Minuten hell vorbacken." },
+      { "type": "heading", "title": "Für die Zitronen-Frischkäse-Füllung" },
+      { "type": "step", "text": "Frischkäse, Schmand, Zucker, Zitronenabrieb, Zitronensaft und Speisestärke cremig verrühren, anschließend die Eier einzeln unterheben." },
+      { "type": "step", "text": "Die Zitronencreme auf den vorgebackenen Boden gießen, glatt streichen und bei 160 °C weitere 28–32 Minuten backen, bis die Masse gestockt ist." },
+      { "type": "step", "text": "Vollständig auskühlen lassen, mindestens 2 Stunden kalt stellen und vor dem Servieren in 8 Schnitten teilen." }
+    ]
+  },
+  {
+    "id": "demo-karotten-ingwer-suppe",
+    "title": "Cremige Karotten-Ingwer-Suppe mit Kokos",
+    "category": "Hauptgerichte",
+    "prepTime": "30 Min.",
+    "basePortions": 4,
+    "image": "",
+    "ingredients": [
+      { "type": "item", "amount": 750, "unit": "g", "name": "Karotten" },
+      { "type": "item", "amount": 150, "unit": "g", "name": "mehligkochende Kartoffeln" },
+      { "type": "item", "amount": 1, "unit": "Stück", "name": "Zwiebel" },
+      { "type": "item", "amount": 25, "unit": "g", "name": "frischer Ingwer" },
+      { "type": "item", "amount": 1, "unit": "EL", "name": "Rapsöl oder Kokosöl" },
+      { "type": "item", "amount": 700, "unit": "ml", "name": "Gemüsebrühe" },
+      { "type": "item", "amount": 200, "unit": "ml", "name": "Kokosmilch" },
+      { "type": "item", "amount": null, "unit": "", "name": "1 Prise Salz & frisch gemahlener Pfeffer" },
+      { "type": "item", "amount": null, "unit": "", "name": "etwas frisch gepresster Orangensaft" }
+    ],
+    "steps": [
+      { "type": "step", "text": "Karotten, Kartoffeln, Zwiebel und Ingwer schälen und alles in gleichmäßige Würfel schneiden." },
+      { "type": "step", "text": "Das Öl in einem großen Topf erhitzen und Zwiebel sowie Ingwer darin 2 Minuten glasig dünsten." },
+      { "type": "step", "text": "Karotten und Kartoffeln zugeben, kurz mitanschwitzen und anschließend mit der Gemüsebrühe ablöschen." },
+      { "type": "step", "text": "Alles zugedeckt bei mittlerer Hitze etwa 20 Minuten weich köcheln lassen." },
+      { "type": "step", "text": "Die Kokosmilch angießen, die Suppe mit dem Stabmixer fein pürieren und mit Salz, Pfeffer und einem Spritzer Orangensaft abschmecken." }
+    ]
+  },
+  {
+    "id": "demo-zimtschnecken-kardamom",
+    "title": "Skandinavische Zimt-Kardamom-Schnecken",
+    "category": "Backen & Süßes",
+    "prepTime": "45 Min. (+ Gehzeit)",
+    "basePortions": 12,
+    "image": "",
+    "ingredients": [
+      { "type": "heading", "title": "Für den Hefeteig" },
+      { "type": "item", "amount": 500, "unit": "g", "name": "Weizenmehl (Type 550)" },
+      { "type": "item", "amount": 250, "unit": "ml", "name": "lauwarme Milch (oder Haferdrink)" },
+      { "type": "item", "amount": 75, "unit": "g", "name": "weiche Butter" },
+      { "type": "item", "amount": 60, "unit": "g", "name": "Zucker" },
+      { "type": "item", "amount": 0.5, "unit": "Würfel", "name": "frische Hefe" },
+      { "type": "item", "amount": 1, "unit": "TL", "name": "frisch gemahlener Kardamom" },
+      { "type": "item", "amount": null, "unit": "", "name": "1 Prise Salz" },
+      { "type": "heading", "title": "Für die Zimt-Füllung & zum Bestreichen" },
+      { "type": "item", "amount": 50, "unit": "g", "name": "weiche Butter" },
+      { "type": "item", "amount": 2, "unit": "TL", "name": "Zimt" },
+      { "type": "item", "amount": 40, "unit": "g", "name": "brauner Zucker" },
+      { "type": "item", "amount": null, "unit": "", "name": "etwas Hagelzucker zum Bestreuen" }
+    ],
+    "steps": [
+      { "type": "heading", "title": "Hefeteig ansetzen" },
+      { "type": "step", "text": "Hefe in der lauwarmen Milch auflösen. Mehl, Zucker, Kardamom, Salz, weiche Butter und die Hefemilch zu einem glatten Teig verkneten und 45 Minuten abgedeckt gehen lassen." },
+      { "type": "heading", "title": "Füllen, formen & backen" },
+      { "type": "step", "text": "Weiche Butter mit Zimt und braunem Zucker verrühren. Den Teig rechteckig ausrollen, mit der Zimt-Butter bestreichen und von der langen Seite her aufrollen." },
+      { "type": "step", "text": "In 12 gleichmäßige Schnecken schneiden, auf ein Backblech setzen und nochmals 20 Minuten ruhen lassen." },
+      { "type": "step", "text": "Mit etwas Milch bepinseln, mit Hagelzucker bestreuen und bei 200 °C (Ober-/Unterhitze) ca. 12–15 Minuten goldbraun backen." }
+    ]
+  }
+]
+    </script>
+
+    <script>
+        /* ==========================================================================
+           DATENSTRUKTUR & INITIALISIERUNG
+           ========================================================================== */
+        const STORAGE_KEY_RECIPES = 'kuechenfreund_recipes_v2';
+        const STORAGE_KEY_SHOPPING = 'kuechenfreund_shopping_v2';
+
+        const CATEGORIES = [
+            'Alle',
+            'Hauptgerichte',
+            'Backen & Süßes',
+            'Salate & Bowls',
+            'Frühstück',
+            'Snacks & Dips'
+        ];
+
+        // Normalisiert Rezepte (inkl. Abwärtskompatibilität für ältere Einträge ohne 'type'-Feld)
+        function normalizeRecipe(raw) {
+            const ingredients = Array.isArray(raw.ingredients)
+                ? raw.ingredients.map(ing => {
+                    if (ing && ing.type === 'heading') {
+                        return { type: 'heading', title: String(ing.title || '').trim() };
+                    }
+                    return {
+                        type: 'item',
+                        amount: (ing && ing.amount !== undefined) ? ing.amount : null,
+                        unit: String((ing && ing.unit) || ''),
+                        name: String((ing && ing.name) || '')
+                    };
+                }).filter(ing => ing.type === 'heading' ? ing.title.length > 0 : ing.name.length > 0)
+                : [];
+
+            const steps = Array.isArray(raw.steps)
+                ? raw.steps.map(st => {
+                    if (typeof st === 'string') {
+                        return { type: 'step', text: st.trim() };
+                    }
+                    if (st && st.type === 'heading') {
+                        return { type: 'heading', title: String(st.title || '').trim() };
+                    }
+                    return {
+                        type: 'step',
+                        text: String((st && (st.text || st.title)) || '').trim()
+                    };
+                }).filter(st => st.type === 'heading' ? st.title.length > 0 : st.text.length > 0)
+                : [];
+
+            return {
+                id: raw.id || ('rec-' + Date.now()),
+                title: String(raw.title || 'Unbenanntes Rezept'),
+                category: String(raw.category || 'Hauptgerichte'),
+                prepTime: String(raw.prepTime || ''),
+                basePortions: Number(raw.basePortions) || 4,
+                image: String(raw.image || ''),
+                ingredients,
+                steps
+            };
+        }
+
+        function getEmbeddedDefaultRecipes() {
+            try {
+                const el = document.getElementById('embedded-recipes-data');
+                if (el && el.textContent.trim()) {
+                    return JSON.parse(el.textContent).map(normalizeRecipe);
+                }
+            } catch (e) {
+                console.error('Fehler beim Lesen der eingebetteten Rezepte:', e);
+            }
+            return [];
+        }
+
+        let recipes = [];
+        let shoppingList = [];
+        let activeTab = 'recipes';
+        let selectedCategory = 'Alle';
+        let currentDetailRecipeId = null;
+        let currentPortions = 4;
+        let checkedIngredients = new Set();
+        let checkedSteps = new Set();
+        let formImageBase64 = '';
+        let confirmCallback = null;
+        let pendingImageScanMode = 'ocr'; // 'ocr' | 'ai'
+        let cameraTargetPurpose = 'import-ai'; // 'recipe' | 'import-ai'
+        let cameraFacingMode = 'environment'; // 'environment' | 'user'
+        let activeCameraStream = null;
+        let cropState = {
+            active: false,
+            mode: null, // 'move' | 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
+            startX: 0,
+            startY: 0,
+            startBox: { x: 0, y: 0, w: 0, h: 0 },
+            box: { x: 0, y: 0, w: 0, h: 0 },
+            stageWidth: 0,
+            stageHeight: 0,
+            minSize: 36
+        };
+
+        /* ==========================================================================
+           SPEICHER-VERWALTUNG (LOCALSTORAGE)
+           ========================================================================== */
+        function loadData() {
+            try {
+                const storedRecipes = localStorage.getItem(STORAGE_KEY_RECIPES);
+                if (storedRecipes) {
+                    recipes = JSON.parse(storedRecipes).map(normalizeRecipe);
+                } else {
+                    recipes = getEmbeddedDefaultRecipes();
+                    saveRecipesToStorage();
+                }
+
+                const storedShopping = localStorage.getItem(STORAGE_KEY_SHOPPING);
+                shoppingList = storedShopping ? JSON.parse(storedShopping) : [];
+            } catch (err) {
+                console.error('Fehler beim Laden aus localStorage:', err);
+                recipes = getEmbeddedDefaultRecipes();
+                shoppingList = [];
+            }
+        }
+
+        function saveRecipesToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY_RECIPES, JSON.stringify(recipes));
+            } catch (err) {
+                showToast('Speicher fast voll! Bitte entferne ein großes Bild oder sichere ein JSON-Backup.', 'error');
+            }
+        }
+
+        function saveShoppingToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY_SHOPPING, JSON.stringify(shoppingList));
+                updateShoppingBadges();
+            } catch (err) {
+                console.error('Fehler beim Speichern der Einkaufsliste:', err);
+            }
+        }
+
+        /* ==========================================================================
+           NAVIGATION & UI-HILFSFUNKTIONEN
+           ========================================================================== */
+        function switchTab(tabName) {
+            activeTab = tabName;
+            const views = ['recipes', 'detail', 'form', 'shopping', 'backup'];
+            views.forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                if (el) el.classList.toggle('hidden', v !== tabName);
+            });
+
+            ['recipes', 'shopping', 'backup'].forEach(nav => {
+                const deskBtn = document.getElementById(`nav-desk-${nav}`);
+                const mobBtn = document.getElementById(`nav-mob-${nav}`);
+                const isActive = (tabName === nav) || (nav === 'recipes' && (tabName === 'detail' || tabName === 'form'));
+
+                if (deskBtn) {
+                    deskBtn.className = isActive
+                        ? 'nav-desk-btn px-4 py-2 rounded-xl text-sm font-semibold bg-white text-sand-900 shadow-xs transition-all flex items-center gap-2 relative'
+                        : 'nav-desk-btn px-4 py-2 rounded-xl text-sm font-medium text-sand-800/75 hover:text-sand-900 transition-all flex items-center gap-2 relative';
+                }
+                if (mobBtn) {
+                    mobBtn.className = isActive
+                        ? 'nav-mob-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl text-xs font-semibold text-sage-700 bg-sage-50 transition-colors relative'
+                        : 'nav-mob-btn flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl text-xs font-medium text-sand-800/65 hover:text-sand-900 transition-colors relative';
+                }
+            });
+
+            if (tabName === 'recipes') renderRecipeGrid();
+            if (tabName === 'shopping') renderShoppingList();
+            if (tabName === 'backup') updateStorageStats();
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            lucide.createIcons();
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-terracotta-600 text-white' : 'bg-sand-900 text-white';
+            toast.className = `${bgClass} px-4 py-3 rounded-2xl shadow-lg text-sm font-medium flex items-center gap-2.5 fade-in pointer-events-auto`;
+            toast.innerHTML = `
+                <i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i>
+                <span>${escapeHtml(message)}</span>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3000);
+        }
+
+        function openConfirmModal(title, message, onConfirm, confirmLabel = 'Löschen') {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.textContent = confirmLabel;
+            confirmCallback = onConfirm;
+            yesBtn.onclick = () => {
+                closeConfirmModal();
+                if (confirmCallback) confirmCallback();
+            };
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCallback = null;
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        /* ==========================================================================
+           1. REZEPTÜBERSICHT, SUCHE & FILTER
+           ========================================================================== */
+        function renderCategoryFilters() {
+            const container = document.getElementById('category-filters');
+            container.innerHTML = CATEGORIES.map(cat => {
+                const isSelected = selectedCategory === cat;
+                const classes = isSelected
+                    ? 'bg-sand-900 text-white shadow-xs'
+                    : 'bg-white text-sand-800 border border-sand-200 hover:bg-sand-100';
+                return `<button onclick="selectCategory('${escapeHtml(cat)}')" class="px-3.5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap transition-all ${classes}">${escapeHtml(cat)}</button>`;
+            }).join('');
+        }
+
+        function selectCategory(cat) {
+            selectedCategory = cat;
+            renderCategoryFilters();
+            renderRecipeGrid();
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            renderRecipeGrid();
+        }
+
+        function renderRecipeGrid() {
+            const query = document.getElementById('search-input').value.trim().toLowerCase();
+            document.getElementById('clear-search-btn').classList.toggle('hidden', query.length === 0);
+
+            const filtered = recipes.filter(r => {
+                const matchesCat = selectedCategory === 'Alle' || r.category === selectedCategory;
+                if (!matchesCat) return false;
+                if (!query) return true;
+
+                const inTitle = r.title.toLowerCase().includes(query);
+                const inIngredients = r.ingredients.some(ing =>
+                    ing.type !== 'heading' && ing.name.toLowerCase().includes(query)
+                );
+                return inTitle || inIngredients;
+            });
+
+            const grid = document.getElementById('recipes-grid');
+            const empty = document.getElementById('recipes-empty');
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                empty.classList.remove('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            empty.classList.add('hidden');
+            grid.innerHTML = filtered.map(recipe => {
+                const hasImage = Boolean(recipe.image);
+                const visualHtml = hasImage
+                    ? `<img src="${recipe.image}" alt="${escapeHtml(recipe.title)}" class="w-full h-44 object-cover group-hover:scale-105 transition-transform duration-300">`
+                    : `<div class="w-full h-36 bg-gradient-to-br from-sage-100 via-sand-100 to-terracotta-50 flex items-center justify-center text-sage-700/50">
+                           <i data-lucide="utensils-crossed" class="w-10 h-10"></i>
+                       </div>`;
+
+                const realIngredientCount = recipe.ingredients.filter(ing => ing.type !== 'heading').length;
+                const prepBadge = recipe.prepTime
+                    ? `<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 text-sage-600"></i> ${escapeHtml(recipe.prepTime)}</span>`
+                    : `<span>${realIngredientCount} Zutaten</span>`;
+
+                return `
+                    <article onclick="openRecipeDetail('${recipe.id}')" class="group cursor-pointer bg-white rounded-3xl border border-sand-200/80 overflow-hidden shadow-xs hover:shadow-md hover:border-sand-300 transition-all flex flex-col">
+                        <div class="overflow-hidden relative">
+                            ${visualHtml}
+                            <span class="absolute top-3 left-3 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-sand-900 shadow-xs">
+                                ${escapeHtml(recipe.category)}
+                            </span>
+                        </div>
+                        <div class="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
+                            <h3 class="font-serif text-lg font-semibold text-sand-900 group-hover:text-sage-700 transition-colors line-clamp-2 leading-snug">
+                                ${escapeHtml(recipe.title)}
+                            </h3>
+                            <div class="flex items-center justify-between text-xs text-sand-800/70 pt-2 border-t border-sand-100">
+                                <span class="flex items-center gap-1 font-medium">
+                                    <i data-lucide="users" class="w-3.5 h-3.5 text-sage-600"></i> ${recipe.basePortions} Portionen
+                                </span>
+                                ${prepBadge}
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        /* ==========================================================================
+           2. REZEPT-DETAILANSICHT & DYNAMISCHER PORTIONENRECHNER
+           ========================================================================== */
+        function openRecipeDetail(id) {
+            const recipe = recipes.find(r => r.id === id);
+            if (!recipe) return;
+
+            currentDetailRecipeId = id;
+            currentPortions = Number(recipe.basePortions) || 4;
+            checkedIngredients.clear();
+            checkedSteps.clear();
+
+            document.getElementById('detail-title').textContent = recipe.title;
+            document.getElementById('detail-category').textContent = recipe.category;
+            document.getElementById('detail-base-portions-info').textContent = `Basisrezept: ${recipe.basePortions} Portionen`;
+            document.getElementById('portion-input').value = currentPortions;
+
+            const prepBadge = document.getElementById('detail-prep-time');
+            if (recipe.prepTime && recipe.prepTime.trim()) {
+                document.getElementById('detail-prep-time-text').textContent = recipe.prepTime;
+                prepBadge.classList.remove('hidden');
+            } else {
+                prepBadge.classList.add('hidden');
+            }
+
+            const imgWrap = document.getElementById('detail-image-wrapper');
+            const imgEl = document.getElementById('detail-image');
+            if (recipe.image) {
+                imgEl.src = recipe.image;
+                imgWrap.classList.remove('hidden');
+            } else {
+                imgEl.src = '';
+                imgWrap.classList.add('hidden');
+            }
+
+            document.getElementById('btn-edit-recipe').onclick = () => openRecipeForm(recipe.id);
+            document.getElementById('btn-delete-recipe').onclick = () => {
+                openConfirmModal(
+                    'Rezept löschen?',
+                    `Möchtest du „${recipe.title}“ wirklich unwiderruflich aus deinem Rezeptbuch entfernen?`,
+                    () => {
+                        recipes = recipes.filter(r => r.id !== recipe.id);
+                        saveRecipesToStorage();
+                        showToast('Rezept wurde gelöscht');
+                        switchTab('recipes');
+                    }
+                );
+            };
+
+            renderDetailIngredients();
+            renderDetailSteps();
+            switchTab('detail');
+        }
+
+        function changePortions(delta) {
+            const next = Math.max(0.5, Number(currentPortions) + delta);
+            setPortions(next);
+        }
+
+        function setPortions(val) {
+            const parsed = parseFloat(String(val).replace(',', '.'));
+            if (isNaN(parsed) || parsed <= 0) return;
+            currentPortions = Math.min(100, parsed);
+            document.getElementById('portion-input').value = currentPortions;
+            renderDetailIngredients();
+        }
+
+        function parseNumericOrFraction(val) {
+            if (val === null || val === undefined || val === '') return null;
+            if (typeof val === 'number') return isNaN(val) ? null : val;
+
+            const str = String(val).trim().replace(',', '.');
+            if (!str) return null;
+
+            const mixedMatch = str.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+            if (mixedMatch) {
+                const whole = parseFloat(mixedMatch[1]);
+                const num = parseFloat(mixedMatch[2]);
+                const den = parseFloat(mixedMatch[3]);
+                if (den !== 0) return whole + (num / den);
+            }
+
+            const fracMatch = str.match(/^(\d+)\/(\d+)$/);
+            if (fracMatch) {
+                const num = parseFloat(fracMatch[1]);
+                const den = parseFloat(fracMatch[2]);
+                if (den !== 0) return num / den;
+            }
+
+            const parsed = parseFloat(str);
+            return isNaN(parsed) ? null : parsed;
+        }
+
+        function formatAmount(num) {
+            if (num === null || num === undefined || isNaN(num) || num <= 0) return '';
+            const whole = Math.floor(num);
+            const frac = num - whole;
+            const eps = 0.02;
+
+            let fracStr = '';
+            if (Math.abs(frac - 0.25) < eps) fracStr = '1/4';
+            else if (Math.abs(frac - 0.5) < eps) fracStr = '1/2';
+            else if (Math.abs(frac - 0.75) < eps) fracStr = '3/4';
+            else if (Math.abs(frac - 0.333) < eps) fracStr = '1/3';
+            else if (Math.abs(frac - 0.666) < eps) fracStr = '2/3';
+
+            if (fracStr) {
+                return whole > 0 ? `${whole} ${fracStr}` : fracStr;
+            }
+
+            const rounded = Math.round(num * 100) / 100;
+            return rounded.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+        }
+
+        function getScaledIngredients(recipe) {
+            const factor = currentPortions / (Number(recipe.basePortions) || 1);
+            return recipe.ingredients.map(ing => {
+                if (ing.type === 'heading') {
+                    return { type: 'heading', title: ing.title };
+                }
+                const baseNum = parseNumericOrFraction(ing.amount);
+                const hasNumericAmount = baseNum !== null && baseNum > 0;
+                const scaledNum = hasNumericAmount ? baseNum * factor : null;
+                return {
+                    ...ing,
+                    type: 'item',
+                    scaledAmount: scaledNum,
+                    formattedAmount: hasNumericAmount ? formatAmount(scaledNum) : ''
+                };
+            });
+        }
+
+        function renderDetailIngredients() {
+            const recipe = recipes.find(r => r.id === currentDetailRecipeId);
+            if (!recipe) return;
+
+            const scaledList = getScaledIngredients(recipe);
+            const listEl = document.getElementById('detail-ingredients-list');
+
+            listEl.innerHTML = scaledList.map((ing, idx) => {
+                if (ing.type === 'heading') {
+                    return `
+                        <li class="pt-4 pb-1.5 ${idx === 0 ? 'pt-1' : ''} select-none">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-sage-700 flex items-center gap-2">
+                                <span>${escapeHtml(ing.title)}</span>
+                                <span class="flex-1 h-px bg-sage-200/80"></span>
+                            </h3>
+                        </li>
+                    `;
+                }
+
+                const isChecked = checkedIngredients.has(idx);
+                const amountDisplay = [ing.formattedAmount, ing.unit].filter(Boolean).join(' ');
+
+                return `
+                    <li onclick="toggleDetailIngredient(${idx})" class="py-3 flex items-center gap-3.5 cursor-pointer select-none group">
+                        <div class="w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-colors shrink-0 ${isChecked ? 'bg-sage-600 border-sage-600 text-white' : 'border-sand-300 group-hover:border-sage-500 bg-white'}">
+                            ${isChecked ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                        </div>
+                        <div class="flex-1 text-sm sm:text-base transition-opacity ${isChecked ? 'line-through text-sand-800/45' : 'text-sand-900'}">
+                            ${amountDisplay ? `<span class="font-bold text-sage-700 mr-1.5">${escapeHtml(amountDisplay)}</span>` : ''}
+                            <span>${escapeHtml(ing.name)}</span>
+                        </div>
+                    </li>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function toggleDetailIngredient(idx) {
+            if (checkedIngredients.has(idx)) {
+                checkedIngredients.delete(idx);
+            } else {
+                checkedIngredients.add(idx);
+            }
+            renderDetailIngredients();
+        }
+
+        function renderDetailSteps() {
+            const recipe = recipes.find(r => r.id === currentDetailRecipeId);
+            if (!recipe) return;
+
+            const listEl = document.getElementById('detail-steps-list');
+            let stepNumber = 0;
+
+            listEl.innerHTML = recipe.steps.map((item, idx) => {
+                if (item.type === 'heading') {
+                    return `
+                        <li class="pt-3 pb-1 ${idx === 0 ? 'pt-0' : ''} list-none select-none">
+                            <h3 class="font-serif text-base sm:text-lg font-semibold text-sage-700 flex items-center gap-2.5">
+                                <span>${escapeHtml(item.title)}</span>
+                                <span class="flex-1 h-px bg-sage-200/80"></span>
+                            </h3>
+                        </li>
+                    `;
+                }
+
+                stepNumber += 1;
+                const isChecked = checkedSteps.has(idx);
+                return `
+                    <li onclick="toggleDetailStep(${idx})" class="p-4 rounded-2xl border transition-all cursor-pointer flex items-start gap-3.5 ${isChecked ? 'bg-sand-50 border-sand-200/60 opacity-60' : 'bg-sand-50/50 border-sand-200 hover:border-sage-500/40'}">
+                        <span class="w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${isChecked ? 'bg-sage-600 text-white' : 'bg-white border border-sand-300 text-sand-900'}">
+                            ${isChecked ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : stepNumber}
+                        </span>
+                        <p class="text-sm sm:text-base text-sand-900 leading-relaxed ${isChecked ? 'line-through' : ''}">
+                            ${escapeHtml(item.text)}
+                        </p>
+                    </li>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function toggleDetailStep(idx) {
+            if (checkedSteps.has(idx)) {
+                checkedSteps.delete(idx);
+            } else {
+                checkedSteps.add(idx);
+            }
+            renderDetailSteps();
+        }
+
+        function addIngredientsToShopping(onlyUnchecked) {
+            const recipe = recipes.find(r => r.id === currentDetailRecipeId);
+            if (!recipe) return;
+
+            const scaledList = getScaledIngredients(recipe);
+            let addedCount = 0;
+
+            scaledList.forEach((ing, idx) => {
+                if (ing.type === 'heading') return;
+                if (onlyUnchecked && checkedIngredients.has(idx)) return;
+                const amountText = [ing.formattedAmount, ing.unit].filter(Boolean).join(' ');
+                const label = amountText ? `${amountText} ${ing.name}` : ing.name;
+
+                shoppingList.unshift({
+                    id: 'shop-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                    text: label,
+                    source: `${recipe.title} (${currentPortions} Port.)`,
+                    checked: false
+                });
+                addedCount++;
+            });
+
+            if (addedCount === 0) {
+                showToast('Alle Zutaten sind bereits abgehakt', 'error');
+                return;
+            }
+
+            saveShoppingToStorage();
+            showToast(`${addedCount} Zutat${addedCount === 1 ? '' : 'en'} auf der Einkaufsliste!`);
+        }
+
+        /* ==========================================================================
+           3. REZEPT HINZUFÜGEN / BEARBEITEN, BILD-KOMPRIMIERUNG, CROP & OCR
+           ========================================================================== */
+        function openRecipeForm(editId = null) {
+            const form = document.getElementById('recipe-form');
+            form.reset();
+            formImageBase64 = '';
+            document.getElementById('smart-import-area').classList.add('hidden');
+            document.getElementById('toggle-import-btn').textContent = 'Öffnen';
+            const cropPreviewWrap = document.getElementById('ocr-cropped-preview-wrap');
+            if (cropPreviewWrap) cropPreviewWrap.classList.add('hidden');
+            setOcrProgress(false);
+
+            const ingContainer = document.getElementById('form-ingredients-container');
+            const stepsContainer = document.getElementById('form-steps-container');
+            ingContainer.innerHTML = '';
+            stepsContainer.innerHTML = '';
+
+            if (editId) {
+                const recipe = recipes.find(r => r.id === editId);
+                if (!recipe) return;
+
+                document.getElementById('form-heading').textContent = 'Rezept bearbeiten';
+                document.getElementById('form-recipe-id').value = recipe.id;
+                document.getElementById('form-title').value = recipe.title;
+                document.getElementById('form-category').value = recipe.category;
+                document.getElementById('form-portions').value = recipe.basePortions;
+                document.getElementById('form-prep-time').value = recipe.prepTime || '';
+
+                if (recipe.image) {
+                    formImageBase64 = recipe.image;
+                    showFormImagePreview(recipe.image);
+                } else {
+                    hideFormImagePreview();
+                }
+
+                recipe.ingredients.forEach(ing => {
+                    if (ing.type === 'heading') {
+                        addIngredientHeadingRow(ing.title);
+                    } else {
+                        addIngredientRow(ing.amount, ing.unit, ing.name);
+                    }
+                });
+
+                recipe.steps.forEach(st => {
+                    if (st.type === 'heading') {
+                        addStepHeadingRow(st.title);
+                    } else {
+                        addStepRow(st.text);
+                    }
+                });
+            } else {
+                document.getElementById('form-heading').textContent = 'Neues Rezept';
+                document.getElementById('form-recipe-id').value = '';
+                document.getElementById('form-portions').value = 4;
+                document.getElementById('form-prep-time').value = '';
+                hideFormImagePreview();
+                addIngredientRow();
+                addIngredientRow();
+                addIngredientRow();
+                addStepRow();
+                addStepRow();
+            }
+
+            switchTab('form');
+        }
+
+        function cancelForm() {
+            const editId = document.getElementById('form-recipe-id').value;
+            if (editId) {
+                openRecipeDetail(editId);
+            } else {
+                switchTab('recipes');
+            }
+        }
+
+        function moveRowUp(btn) {
+            const row = btn.closest('.editor-row');
+            if (row && row.previousElementSibling) {
+                row.parentElement.insertBefore(row, row.previousElementSibling);
+                updateStepRowNumbers();
+            }
+        }
+
+        function moveRowDown(btn) {
+            const row = btn.closest('.editor-row');
+            if (row && row.nextElementSibling) {
+                row.parentElement.insertBefore(row.nextElementSibling, row);
+                updateStepRowNumbers();
+            }
+        }
+
+        function removeEditorRow(btn) {
+            const row = btn.closest('.editor-row');
+            if (row) {
+                row.remove();
+                updateStepRowNumbers();
+            }
+        }
+
+        function buildRowActionControls() {
+            return `
+                <div class="flex items-center gap-0.5 shrink-0">
+                    <button type="button" onclick="moveRowUp(this)" aria-label="Nach oben verschieben" title="Nach oben"
+                        class="p-1.5 rounded-lg text-sand-800/50 hover:text-sand-900 hover:bg-sand-100 transition-colors">
+                        <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button type="button" onclick="moveRowDown(this)" aria-label="Nach unten verschieben" title="Nach unten"
+                        class="p-1.5 rounded-lg text-sand-800/50 hover:text-sand-900 hover:bg-sand-100 transition-colors">
+                        <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button type="button" onclick="removeEditorRow(this)" aria-label="Zeile entfernen" title="Entfernen"
+                        class="p-1.5 rounded-lg text-sand-800/45 hover:text-terracotta-600 hover:bg-terracotta-50 transition-colors">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        function addIngredientRow(amount = '', unit = '', name = '') {
+            const container = document.getElementById('form-ingredients-container');
+            const row = document.createElement('div');
+            row.className = 'editor-row ingredient-row flex items-center gap-1.5 sm:gap-2';
+            row.dataset.rowType = 'item';
+            const displayAmount = (amount !== null && amount !== undefined && amount !== '') ? amount : '';
+
+            row.innerHTML = `
+                <input type="text" placeholder="Menge" value="${escapeHtml(displayAmount)}"
+                    class="ing-amount w-20 sm:w-24 px-3 py-2.5 bg-sand-50 border border-sand-200 rounded-xl text-sm text-sand-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">
+                <input type="text" placeholder="Einheit" value="${escapeHtml(unit)}"
+                    class="ing-unit w-20 sm:w-24 px-3 py-2.5 bg-sand-50 border border-sand-200 rounded-xl text-sm text-sand-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">
+                <input type="text" placeholder="Zutat (z. B. Mehl)" value="${escapeHtml(name)}"
+                    class="ing-name flex-1 min-w-0 px-3 py-2.5 bg-sand-50 border border-sand-200 rounded-xl text-sm text-sand-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">
+                ${buildRowActionControls()}
+            `;
+            container.appendChild(row);
+            lucide.createIcons();
+        }
+
+        function addIngredientHeadingRow(title = '') {
+            const container = document.getElementById('form-ingredients-container');
+            const row = document.createElement('div');
+            row.className = 'editor-row ingredient-row flex items-center gap-2 bg-sage-50/80 border border-sage-500/30 rounded-2xl px-3 py-2';
+            row.dataset.rowType = 'heading';
+
+            row.innerHTML = `
+                <span class="text-[11px] font-bold uppercase tracking-wider text-sage-700 bg-white px-2 py-1 rounded-lg border border-sage-500/20 shrink-0">Abschnitt</span>
+                <input type="text" placeholder="Überschrift (z. B. Für den Teig)" value="${escapeHtml(title)}"
+                    class="ing-heading-title flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-sage-500/25 rounded-xl text-sm font-semibold text-sand-900 focus:outline-none focus:ring-2 focus:ring-sage-500">
+                ${buildRowActionControls()}
+            `;
+            container.appendChild(row);
+            lucide.createIcons();
+        }
+
+        function addStepRow(text = '') {
+            const container = document.getElementById('form-steps-container');
+            const row = document.createElement('div');
+            row.className = 'editor-row step-row flex items-start gap-2';
+            row.dataset.rowType = 'step';
+
+            row.innerHTML = `
+                <span class="step-row-badge w-7 h-7 rounded-full bg-sand-100 border border-sand-200 text-xs font-bold text-sand-900 flex items-center justify-center shrink-0 mt-2">1</span>
+                <textarea rows="2" placeholder="Zubereitungsschritt beschreiben..."
+                    class="step-text flex-1 min-w-0 p-3 bg-sand-50 border border-sand-200 rounded-2xl text-sm text-sand-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-500">${escapeHtml(text)}</textarea>
+                <div class="mt-1">${buildRowActionControls()}</div>
+            `;
+            container.appendChild(row);
+            updateStepRowNumbers();
+            lucide.createIcons();
+        }
+
+        function addStepHeadingRow(title = '') {
+            const container = document.getElementById('form-steps-container');
+            const row = document.createElement('div');
+            row.className = 'editor-row step-row flex items-center gap-2 bg-sage-50/80 border border-sage-500/30 rounded-2xl px-3 py-2';
+            row.dataset.rowType = 'heading';
+
+            row.innerHTML = `
+                <span class="text-[11px] font-bold uppercase tracking-wider text-sage-700 bg-white px-2 py-1 rounded-lg border border-sage-500/20 shrink-0">Abschnitt</span>
+                <input type="text" placeholder="Überschrift (z. B. Teig zubereiten)" value="${escapeHtml(title)}"
+                    class="step-heading-title flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-sage-500/25 rounded-xl text-sm font-semibold text-sand-900 focus:outline-none focus:ring-2 focus:ring-sage-500">
+                ${buildRowActionControls()}
+            `;
+            container.appendChild(row);
+            updateStepRowNumbers();
+            lucide.createIcons();
+        }
+
+        function updateStepRowNumbers() {
+            let count = 0;
+            document.querySelectorAll('#form-steps-container .step-row').forEach(row => {
+                if (row.dataset.rowType === 'step') {
+                    count += 1;
+                    const badge = row.querySelector('.step-row-badge');
+                    if (badge) badge.textContent = count;
+                }
+            });
+        }
+
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const MAX_DIM = 800;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > MAX_DIM || height > MAX_DIM) {
+                        if (width > height) {
+                            height = Math.round((height * MAX_DIM) / width);
+                            width = MAX_DIM;
+                        } else {
+                            width = Math.round((width * MAX_DIM) / height);
+                            height = MAX_DIM;
+                        }
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    formImageBase64 = canvas.toDataURL('image/jpeg', 0.8);
+                    showFormImagePreview(formImageBase64);
+                    showToast('Foto komprimiert & hinzugefügt');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function showFormImagePreview(src) {
+            document.getElementById('form-image-preview').src = src;
+            document.getElementById('form-image-preview-wrap').classList.remove('hidden');
+        }
+
+        function hideFormImagePreview() {
+            document.getElementById('form-image-preview').src = '';
+            document.getElementById('form-image-preview-wrap').classList.add('hidden');
+        }
+
+        function removeFormImage() {
+            formImageBase64 = '';
+            hideFormImagePreview();
+        }
+
+        function toggleImportBox() {
+            const area = document.getElementById('smart-import-area');
+            const btn = document.getElementById('toggle-import-btn');
+            const isHidden = area.classList.contains('hidden');
+            area.classList.toggle('hidden', !isHidden);
+            btn.textContent = isHidden ? 'Schließen' : 'Öffnen';
+        }
+
+        /* ==========================================================================
+           INTERAKTIVER ZUSCHNEIDE-DIALOG (CROP-MODAL) & OCR / PDF-EXTRAKTION
+           ========================================================================== */
+        function prepareImageScanMode(mode) {
+            pendingImageScanMode = mode === 'ai' ? 'ai' : 'ocr';
+            const labelEl = document.getElementById('crop-confirm-label');
+            if (labelEl) {
+                labelEl.textContent = pendingImageScanMode === 'ai'
+                    ? 'Bereich zuschneiden & mit KI lesen'
+                    : 'Bereich zuschneiden & scannen';
+            }
+        }
+
+        function setImageScanMode(mode, useCamera = false) {
+            prepareImageScanMode(mode);
+            if (useCamera) {
+                openCameraModal('import-ai');
+                return;
+            }
+            const input = document.getElementById('ocr-image-input');
+            if (input) input.click();
+        }
+
+        function handleOcrImageSelection(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                openCropModal(e.target.result);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function openCropModal(imageDataUrl) {
+            const modal = document.getElementById('crop-modal');
+            const img = document.getElementById('crop-source-image');
+            if (!modal || !img) return;
+
+            img.onload = function() {
+                modal.classList.remove('hidden');
+                requestAnimationFrame(() => {
+                    const rect = img.getBoundingClientRect();
+                    cropState.stageWidth = rect.width || img.clientWidth || 300;
+                    cropState.stageHeight = rect.height || img.clientHeight || 300;
+                    applyCropPreset('center');
+                });
+            };
+            img.src = imageDataUrl;
+        }
+
+        function closeCropModal() {
+            const modal = document.getElementById('crop-modal');
+            if (modal) modal.classList.add('hidden');
+            cropState.active = false;
+        }
+
+        function updateCropOverlay() {
+            const boxEl = document.getElementById('crop-box');
+            const topMask = document.getElementById('crop-mask-top');
+            const bottomMask = document.getElementById('crop-mask-bottom');
+            const leftMask = document.getElementById('crop-mask-left');
+            const rightMask = document.getElementById('crop-mask-right');
+            if (!boxEl || !topMask || !bottomMask || !leftMask || !rightMask) return;
+
+            const { x, y, w, h } = cropState.box;
+            const sw = cropState.stageWidth;
+            const sh = cropState.stageHeight;
+
+            boxEl.style.left = `${x}px`;
+            boxEl.style.top = `${y}px`;
+            boxEl.style.width = `${w}px`;
+            boxEl.style.height = `${h}px`;
+
+            topMask.style.height = `${y}px`;
+            bottomMask.style.height = `${Math.max(0, sh - (y + h))}px`;
+
+            leftMask.style.top = `${y}px`;
+            leftMask.style.height = `${h}px`;
+            leftMask.style.width = `${x}px`;
+
+            rightMask.style.top = `${y}px`;
+            rightMask.style.height = `${h}px`;
+            rightMask.style.width = `${Math.max(0, sw - (x + w))}px`;
+        }
+
+        function applyCropPreset(preset) {
+            const img = document.getElementById('crop-source-image');
+            if (img) {
+                const rect = img.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    cropState.stageWidth = rect.width;
+                    cropState.stageHeight = rect.height;
+                }
+            }
+            const sw = cropState.stageWidth;
+            const sh = cropState.stageHeight;
+
+            if (preset === 'full') {
+                cropState.box = { x: 0, y: 0, w: sw, h: sh };
+            } else {
+                const w = Math.round(sw * 0.72);
+                const h = Math.round(sh * 0.62);
+                cropState.box = {
+                    x: Math.round((sw - w) / 2),
+                    y: Math.round((sh - h) / 2),
+                    w,
+                    h
+                };
+            }
+            updateCropOverlay();
+        }
+
+        function startCropDrag(event, mode) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            const img = document.getElementById('crop-source-image');
+            if (img) {
+                const rect = img.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    cropState.stageWidth = rect.width;
+                    cropState.stageHeight = rect.height;
+                }
+            }
+
+            cropState.active = true;
+            cropState.mode = mode;
+            cropState.startX = event.clientX;
+            cropState.startY = event.clientY;
+            cropState.startBox = { ...cropState.box };
+
+            window.addEventListener('pointermove', onCropDragMove);
+            window.addEventListener('pointerup', onCropDragEnd);
+            window.addEventListener('pointercancel', onCropDragEnd);
+        }
+
+        function onCropDragMove(event) {
+            if (!cropState.active) return;
+            const dx = event.clientX - cropState.startX;
+            const dy = event.clientY - cropState.startY;
+            const sw = cropState.stageWidth;
+            const sh = cropState.stageHeight;
+            const min = cropState.minSize;
+            let { x, y, w, h } = cropState.startBox;
+
+            if (cropState.mode === 'move') {
+                x = Math.max(0, Math.min(sw - w, x + dx));
+                y = Math.max(0, Math.min(sh - h, y + dy));
+            } else {
+                if (cropState.mode.includes('w')) {
+                    const newX = Math.max(0, Math.min(x + w - min, x + dx));
+                    w = w + (x - newX);
+                    x = newX;
+                }
+                if (cropState.mode.includes('e')) {
+                    w = Math.max(min, Math.min(sw - x, w + dx));
+                }
+                if (cropState.mode.includes('n')) {
+                    const newY = Math.max(0, Math.min(y + h - min, y + dy));
+                    h = h + (y - newY);
+                    y = newY;
+                }
+                if (cropState.mode.includes('s')) {
+                    h = Math.max(min, Math.min(sh - y, h + dy));
+                }
+            }
+
+            cropState.box = { x, y, w, h };
+            updateCropOverlay();
+        }
+
+        function onCropDragEnd() {
+            cropState.active = false;
+            window.removeEventListener('pointermove', onCropDragMove);
+            window.removeEventListener('pointerup', onCropDragEnd);
+            window.removeEventListener('pointercancel', onCropDragEnd);
+        }
+
+        function confirmCropAndScan() {
+            const img = document.getElementById('crop-source-image');
+            if (!img || !img.naturalWidth || !img.naturalHeight) {
+                closeCropModal();
+                return;
+            }
+
+            const scaleX = img.naturalWidth / (cropState.stageWidth || img.clientWidth || img.naturalWidth);
+            const scaleY = img.naturalHeight / (cropState.stageHeight || img.clientHeight || img.naturalHeight);
+
+            const sx = Math.max(0, Math.round(cropState.box.x * scaleX));
+            const sy = Math.max(0, Math.round(cropState.box.y * scaleY));
+            const sw = Math.max(10, Math.round(cropState.box.w * scaleX));
+            const sh = Math.max(10, Math.round(cropState.box.h * scaleY));
+
+            // 1. Original-Farbausschnitt für Vorschau und KI-Scan
+            const rawCanvas = document.createElement('canvas');
+            rawCanvas.width = sw;
+            rawCanvas.height = sh;
+            const rawCtx = rawCanvas.getContext('2d');
+            rawCtx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+            const rawCroppedDataUrl = rawCanvas.toDataURL('image/png');
+
+            const previewWrap = document.getElementById('ocr-cropped-preview-wrap');
+            const previewImg = document.getElementById('ocr-cropped-preview');
+            if (previewWrap && previewImg) {
+                previewImg.src = rawCroppedDataUrl;
+                previewWrap.classList.remove('hidden');
+            }
+
+            closeCropModal();
+
+            if (pendingImageScanMode === 'ai') {
+                runAiHandwritingOnCroppedImage(rawCroppedDataUrl);
+                return;
+            }
+
+            // 2. Hochskalierter Graustufen-/Kontrast-Ausschnitt für klassisches Tesseract-OCR
+            const targetMinWidth = 1600;
+            const upscaleFactor = sw < targetMinWidth ? (targetMinWidth / sw) : 1;
+            const ocrCanvas = document.createElement('canvas');
+            ocrCanvas.width = Math.round(sw * upscaleFactor);
+            ocrCanvas.height = Math.round(sh * upscaleFactor);
+            const ocrCtx = ocrCanvas.getContext('2d');
+            ocrCtx.imageSmoothingEnabled = true;
+            ocrCtx.imageSmoothingQuality = 'high';
+            ocrCtx.filter = 'grayscale(100%) contrast(1.35)';
+            ocrCtx.drawImage(img, sx, sy, sw, sh, 0, 0, ocrCanvas.width, ocrCanvas.height);
+
+            runOcrOnCroppedImage(ocrCanvas.toDataURL('image/png'));
+        }
+
+        function stopActiveCameraStream() {
+            if (activeCameraStream) {
+                activeCameraStream.getTracks().forEach(track => track.stop());
+                activeCameraStream = null;
+            }
+            const video = document.getElementById('camera-video');
+            if (video) video.srcObject = null;
+        }
+
+        function closeCameraModal() {
+            stopActiveCameraStream();
+            const modal = document.getElementById('camera-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function startCameraStream() {
+            stopActiveCameraStream();
+            const video = document.getElementById('camera-video');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error('Kamera-API nicht verfügbar');
+            }
+            try {
+                activeCameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: cameraFacingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                });
+            } catch (e) {
+                activeCameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            }
+            video.srcObject = activeCameraStream;
+            await video.play();
+        }
+
+        async function openCameraModal(purpose) {
+            cameraTargetPurpose = purpose || 'import-ai';
+            if (cameraTargetPurpose === 'import-ai') {
+                pendingImageScanMode = 'ai';
+                const labelEl = document.getElementById('crop-confirm-label');
+                if (labelEl) labelEl.textContent = 'Bereich zuschneiden & mit KI lesen';
+            }
+            const modal = document.getElementById('camera-modal');
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+
+            try {
+                await startCameraStream();
+            } catch (err) {
+                console.warn('Direkter Kamera-Stream nicht möglich, nutze Datei-Auswahl:', err);
+                closeCameraModal();
+                showToast('Direkte Kamera im Vorschaufenster blockiert – wähle bitte ein Foto oder öffne die heruntergeladene HTML-Datei.', 'error');
+                const fallbackInput = document.getElementById(cameraTargetPurpose === 'recipe' ? 'form-camera-input' : 'ocr-camera-input');
+                if (fallbackInput) fallbackInput.click();
+            }
+        }
+
+        async function switchCameraFacingMode() {
+            cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+            try {
+                await startCameraStream();
+            } catch (err) {
+                showToast('Kamera konnte nicht gewechselt werden.', 'error');
+            }
+        }
+
+        function captureCameraPhoto() {
+            const video = document.getElementById('camera-video');
+            if (!video || !video.videoWidth || !video.videoHeight) {
+                showToast('Kamerabild noch nicht bereit.', 'error');
+                return;
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const rawDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+
+            closeCameraModal();
+
+            if (cameraTargetPurpose === 'recipe') {
+                const img = new Image();
+                img.onload = function() {
+                    const MAX_DIM = 800;
+                    let width = img.width;
+                    let height = img.height;
+                    if (width > MAX_DIM || height > MAX_DIM) {
+                        if (width > height) {
+                            height = Math.round((height * MAX_DIM) / width);
+                            width = MAX_DIM;
+                        } else {
+                            width = Math.round((width * MAX_DIM) / height);
+                            height = MAX_DIM;
+                        }
+                    }
+                    const smallCanvas = document.createElement('canvas');
+                    smallCanvas.width = width;
+                    smallCanvas.height = height;
+                    smallCanvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                    formImageBase64 = smallCanvas.toDataURL('image/jpeg', 0.8);
+                    showFormImagePreview(formImageBase64);
+                    showToast('Foto aufgenommen & gespeichert!');
+                };
+                img.src = rawDataUrl;
+            } else {
+                openCropModal(rawDataUrl);
+            }
+        }
+
+        function setImportButtonsDisabled(disabled) {
+            const ocrBtn = document.getElementById('ocr-upload-btn');
+            const aiBtn = document.getElementById('ai-handwriting-btn');
+            const aiCamBtn = document.getElementById('ai-camera-btn');
+            const pdfBtn = document.getElementById('pdf-upload-btn');
+            if (ocrBtn) ocrBtn.disabled = disabled;
+            if (aiBtn) aiBtn.disabled = disabled;
+            if (aiCamBtn) aiCamBtn.disabled = disabled;
+            if (pdfBtn) pdfBtn.disabled = disabled;
+        }
+
+        function setOcrProgress(visible, statusText = '', percent = 0) {
+            const wrap = document.getElementById('ocr-progress-wrap');
+            if (!wrap) return;
+            wrap.classList.toggle('hidden', !visible);
+            if (!visible) return;
+
+            const safePercent = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+            const statusEl = document.getElementById('ocr-status-text');
+            const percentEl = document.getElementById('ocr-percent-text');
+            const barEl = document.getElementById('ocr-progress-bar');
+
+            if (statusEl && statusText) statusEl.textContent = statusText;
+            if (percentEl) percentEl.textContent = `${safePercent}%`;
+            if (barEl) barEl.style.width = `${safePercent}%`;
+        }
+
+        async function fetchWithRetry(url, payload, maxRetries = 3) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (response.ok) {
+                    return response.json();
+                }
+                if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                    continue;
+                }
+                let detail = '';
+                try {
+                    const body = await response.json();
+                    if (body && typeof body.error === 'string') {
+                        detail = body.error;
+                    } else if (body && body.error && typeof body.error.message === 'string') {
+                        detail = body.error.message;
+                    } else if (body && typeof body.message === 'string') {
+                        detail = body.message;
+                    }
+                } catch (parseError) {
+                    // Antwort war kein gültiges JSON
+                }
+                detail = String(detail || '').trim();
+                throw new Error(detail
+                    ? `${detail} (${response.status})`
+                    : `API-Anfrage fehlgeschlagen (${response.status})`);
+            }
+        }
+
+        function isMostlyUppercaseText(text) {
+            const letters = String(text || '').match(/[A-ZÄÖÜßa-zäöüß]/g) || [];
+            if (letters.length < 4) return false;
+            const upperCount = letters.filter(ch => /[A-ZÄÖÜ]/.test(ch)).length;
+            return (upperCount / letters.length) >= 0.72;
+        }
+
+        function applyGermanFallbackCasing(text) {
+            // Feste Einheiten und Abkürzungen beibehalten
+            const preservedUnits = {
+                'kg': 'kg', 'g': 'g', 'mg': 'mg', 'ml': 'ml', 'l': 'l', 'cl': 'cl', 'dl': 'dl',
+                'el': 'EL', 'tl': 'TL', 'stk': 'Stk.', 'pck': 'Pck.', 'msp': 'Msp.'
+            };
+
+            return String(text || '')
+                .split(/\r?\n/)
+                .map(line => {
+                    const lowerLine = line.toLowerCase();
+                    let isStartOfSentence = true;
+
+                    return lowerLine.replace(/([a-zäöüß]+)|([.!?]+)|(\s+)/g, (match, word, punct, space) => {
+                        if (space) return space;
+                        if (punct) {
+                            isStartOfSentence = true;
+                            return punct;
+                        }
+                        if (word) {
+                            if (preservedUnits[word]) {
+                                isStartOfSentence = false;
+                                return preservedUnits[word];
+                            }
+                            const result = isStartOfSentence
+                                ? word.charAt(0).toUpperCase() + word.slice(1)
+                                : word;
+                            isStartOfSentence = false;
+                            return result;
+                        }
+                        return match;
+                    });
+                })
+                .join('\n');
+        }
+
+        async function normalizeGermanCasingIfAllCaps(text) {
+            const checkbox = document.getElementById('normalize-caps-checkbox');
+            if (!text || (checkbox && !checkbox.checked)) return text;
+            if (!isMostlyUppercaseText(text)) return text;
+
+            try {
+                const apiKey = '';
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const payload = {
+                    systemInstruction: {
+                        parts: [{
+                            text: 'Du bist ein Lektor für deutsche Rechtschreibung. Wandle Texte, die in Großbuchstaben geschrieben sind, in normale deutsche Rechtschreibung um (Nomen und Satzanfänge groß, Verben, Adjektive und Pronomen klein; Maßeinheiten wie g, kg, ml, l, EL, TL korrekt). Behalte Zahlen, Mengen, Zeilenumbrüche und den genauen Wortlaut bei. Gib nur den korrigierten Text zurück.'
+                        }]
+                    },
+                    contents: [{
+                        role: 'user',
+                        parts: [{ text }]
+                    }]
+                };
+
+                const result = await fetchWithRetry(apiUrl, payload);
+                const candidate = result && result.candidates && result.candidates[0];
+                const normalized = candidate && candidate.content && candidate.content.parts && candidate.content.parts[0] && candidate.content.parts[0].text
+                    ? candidate.content.parts[0].text.trim()
+                    : '';
+                return normalized || applyGermanFallbackCasing(text);
+            } catch (err) {
+                return applyGermanFallbackCasing(text);
+            }
+        }
+
+        async function runAiHandwritingOnCroppedImage(imageDataUrl) {
+            setImportButtonsDisabled(true);
+            setOcrProgress(true, 'Text & Handschrift werden mit KI gelesen...', 25);
+
+            try {
+                const base64Data = String(imageDataUrl).split(',')[1] || '';
+                const apiKey = '';
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    systemInstruction: {
+                        parts: [{
+                            text: 'Du liest Rezepttexte aus Fotos, Screenshots, Instagram-Stories (auch weiße Schrift auf farbigem Hintergrund oder mit speziellen Ziffern) und handschriftlichen Notizen auf Deutsch aus. Gib ausschließlich den entzifferten Rezepttext Zeile für Zeile aus – ohne Kommentare, Erklärungen oder Markdown-Codeblöcke.'
+                        }]
+                    },
+                    contents: [{
+                        role: 'user',
+                        parts: [
+                            { text: 'Bitte lies den gesamten Rezepttext (Titel, Zutaten mit Mengen/Einheiten und Zubereitung) auf diesem Bild exakt aus.' },
+                            {
+                                inlineData: {
+                                    mimeType: 'image/png',
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }]
+                };
+
+                setOcrProgress(true, 'Auswertung läuft...', 65);
+                const result = await fetchWithRetry(apiUrl, payload);
+                const candidate = result && result.candidates && result.candidates[0];
+                let extracted = candidate && candidate.content && candidate.content.parts && candidate.content.parts[0] && candidate.content.parts[0].text
+                    ? candidate.content.parts[0].text.trim()
+                    : '';
+
+                if (extracted) {
+                    setOcrProgress(true, 'Rechtschreibung wird angepasst...', 85);
+                    extracted = await normalizeGermanCasingIfAllCaps(extracted);
+                }
+
+                setOcrProgress(true, 'Fertig', 100);
+                const textarea = document.getElementById('smart-import-text');
+                if (extracted) {
+                    textarea.value = textarea.value.trim()
+                        ? `${textarea.value.trim()}\n${extracted}`
+                        : extracted;
+                    showToast('Handschrift erfolgreich ausgelesen!');
+                } else {
+                    showToast('Die Handschrift konnte nicht eindeutig erkannt werden.', 'error');
+                }
+            } catch (err) {
+                console.error('KI-Handschrift-Fehler:', err);
+                showToast('KI-Handschrift-Erkennung aktuell nicht verfügbar.', 'error');
+            } finally {
+                setImportButtonsDisabled(false);
+                setOcrProgress(false);
+            }
+        }
+
+        async function runOcrOnCroppedImage(imageDataUrl) {
+            if (typeof Tesseract === 'undefined') {
+                showToast('Texterkennung (Tesseract.js) konnte nicht geladen werden.', 'error');
+                return;
+            }
+
+            setImportButtonsDisabled(true);
+            setOcrProgress(true, 'Texterkennung läuft...', 10);
+
+            try {
+                const result = await Tesseract.recognize(imageDataUrl, 'deu', {
+                    logger: m => {
+                        if (m && typeof m.progress === 'number') {
+                            const label = m.status === 'recognizing text'
+                                ? 'Text wird aus Bild gelesen...'
+                                : 'Sprachmodell wird geladen...';
+                            setOcrProgress(true, label, m.progress * 100);
+                        }
+                    }
+                });
+
+                let extracted = (result && result.data && result.data.text ? result.data.text : '').trim();
+                if (extracted) {
+                    setOcrProgress(true, 'Rechtschreibung wird angepasst...', 92);
+                    extracted = await normalizeGermanCasingIfAllCaps(extracted);
+                }
+                const textarea = document.getElementById('smart-import-text');
+                if (extracted) {
+                    textarea.value = textarea.value.trim()
+                        ? `${textarea.value.trim()}\n${extracted}`
+                        : extracted;
+                    showToast('Text aus Bild erkannt!');
+                } else {
+                    showToast('Kein lesbarer Text im Ausschnitt gefunden.', 'error');
+                }
+            } catch (err) {
+                console.error('OCR-Fehler:', err);
+                showToast('Fehler bei der Texterkennung.', 'error');
+            } finally {
+                setImportButtonsDisabled(false);
+                setOcrProgress(false);
+            }
+        }
+
+        async function handlePdfSelection(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+
+            if (typeof pdfjsLib === 'undefined') {
+                showToast('PDF-Bibliothek (PDF.js) konnte nicht geladen werden.', 'error');
+                return;
+            }
+
+            const ocrBtn = document.getElementById('ocr-upload-btn');
+            const pdfBtn = document.getElementById('pdf-upload-btn');
+            ocrBtn.disabled = true;
+            pdfBtn.disabled = true;
+            setOcrProgress(true, 'PDF wird geöffnet...', 5);
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const totalPages = pdf.numPages;
+                let extractedText = '';
+
+                for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                    setOcrProgress(true, `Lese Text von Seite ${pageNum} von ${totalPages}...`, (pageNum / totalPages) * 60);
+                    const page = await pdf.getPage(pageNum);
+                    const textContent = await page.getTextContent();
+
+                    let lastY = null;
+                    let pageLines = [];
+                    let currentLine = '';
+
+                    textContent.items.forEach(item => {
+                        const str = item.str || '';
+                        const y = item.transform ? item.transform[5] : null;
+                        if (lastY !== null && y !== null && Math.abs(y - lastY) > 5) {
+                            if (currentLine.trim()) pageLines.push(currentLine.trim());
+                            currentLine = str;
+                        } else {
+                            currentLine += (currentLine && str && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+                        }
+                        if (y !== null) lastY = y;
+                    });
+                    if (currentLine.trim()) pageLines.push(currentLine.trim());
+                    extractedText += pageLines.join('\n') + '\n\n';
+                }
+
+                // Fallback auf OCR, falls es sich um ein gescanntes Bild-PDF handelt
+                if (extractedText.replace(/\s+/g, '').length < 20 && typeof Tesseract !== 'undefined') {
+                    extractedText = '';
+                    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                        setOcrProgress(true, `Scanne Bild-PDF (Seite ${pageNum}/${totalPages})...`, 20 + ((pageNum - 1) / totalPages) * 75);
+                        const page = await pdf.getPage(pageNum);
+                        const viewport = page.getViewport({ scale: 2.5 });
+                        const canvas = document.createElement('canvas');
+                        canvas.width = viewport.width;
+                        canvas.height = viewport.height;
+                        const ctx = canvas.getContext('2d');
+                        await page.render({ canvasContext: ctx, viewport }).promise;
+
+                        const res = await Tesseract.recognize(canvas.toDataURL('image/png'), 'deu');
+                        if (res && res.data && res.data.text) {
+                            extractedText += res.data.text.trim() + '\n\n';
+                        }
+                    }
+                }
+
+                const cleaned = extractedText.trim();
+                const textarea = document.getElementById('smart-import-text');
+                if (cleaned) {
+                    textarea.value = textarea.value.trim()
+                        ? `${textarea.value.trim()}\n${cleaned}`
+                        : cleaned;
+                    showToast(`PDF (${totalPages} Seite${totalPages === 1 ? '' : 'n'}) erfolgreich ausgelesen!`);
+                } else {
+                    showToast('Es konnte kein Text aus der PDF-Datei extrahiert werden.', 'error');
+                }
+            } catch (err) {
+                console.error('PDF-Fehler:', err);
+                showToast('Fehler beim Auslesen der PDF-Datei.', 'error');
+            } finally {
+                ocrBtn.disabled = false;
+                pdfBtn.disabled = false;
+                setOcrProgress(false);
+            }
+        }
+
+        function isSectionHeadingLine(line) {
+            const trimmed = line.trim();
+            // Erkennt Zeilen mit Doppelpunkt am Ende oder typische Einleitungen wie "Für die Creme", "Für den Teig"
+            if (trimmed.length >= 2 && trimmed.length <= 70 && /:\s*$/.test(trimmed) && !/^\d+\s*:/.test(trimmed)) {
+                return true;
+            }
+            if (/^für\s+(den|die|das)\s+[a-zäöüß0-9\s-]{2,45}$/i.test(trimmed) && !/[.!?]$/.test(trimmed)) {
+                return true;
+            }
+            return false;
+        }
+
+        function parseFlowTextToBoth() {
+            const raw = document.getElementById('smart-import-text').value.trim();
+            if (!raw) {
+                showToast('Bitte erst einen Bereich scannen oder Text einfügen', 'error');
+                return;
+            }
+
+            // 1. Zeilenumbrüche intelligent zusammenführen, wenn Sätze mitten in der Zeile umbrochen wurden
+            const rawLines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const mergedLines = [];
+            rawLines.forEach(line => {
+                if (isSectionHeadingLine(line)) {
+                    mergedLines.push(line);
+                    return;
+                }
+                if (mergedLines.length === 0) {
+                    mergedLines.push(line);
+                    return;
+                }
+                const prev = mergedLines[mergedLines.length - 1];
+                // Wenn vorherige Zeile eine Überschrift ist oder mit Satzzeichen endet -> neue Zeile starten
+                if (isSectionHeadingLine(prev) || /[.!?]$/.test(prev)) {
+                    mergedLines.push(line);
+                } else {
+                    // Wort-Umbruch innerhalb eines Wortes (z. B. "Sch" + "weineschmalz") ohne Leerzeichen verbinden
+                    const prevEndsWithLower = /[a-zäöüß]$/.test(prev);
+                    const lineStartsWithLower = /^[a-zäöüß]/.test(line);
+                    const prevEndsWithComma = /,$/.test(prev);
+                    const joiner = (prevEndsWithLower && lineStartsWithLower && !prevEndsWithComma && prev.split(/\s+/).pop().length <= 4)
+                        ? ''
+                        : ' ';
+                    mergedLines[mergedLines.length - 1] = prev + joiner + line;
+                }
+            });
+
+            // Fehlende Leerzeichen nach Punkten/Kommas bei Chat-Texten ergänzen (z. B. "Frances.Man nehme" oder "Grünkohl,Senf")
+            const normalizedBlocks = mergedLines.map(block => {
+                if (isSectionHeadingLine(block)) return block;
+                return block
+                    .replace(/([a-zäöüß0-9\)])\.([A-ZÄÖÜa-zäöüß])/g, '$1. $2')
+                    .replace(/([a-zäöüß0-9\),])([A-ZÄÖÜ])/g, (match, before, cap) => {
+                        // Nur trennen, wenn direkt ein Komma vorausgeht (z. B. "Grünkohl,Senf")
+                        return before.endsWith(',') ? `${before} ${cap}` : match;
+                    })
+                    .replace(/,([A-ZÄÖÜa-zäöüß])/g, ', $1');
+            });
+
+            // 2. Leere Platzhalter-Zeilen in Zutaten & Schritten vorab entfernen
+            const ingContainer = document.getElementById('form-ingredients-container');
+            const existingIngRows = Array.from(ingContainer.querySelectorAll('.ingredient-row'));
+            const allIngEmpty = existingIngRows.every(row => {
+                if (row.dataset.rowType === 'heading') return row.querySelector('.ing-heading-title').value.trim() === '';
+                return !row.querySelector('.ing-amount').value.trim() && !row.querySelector('.ing-unit').value.trim() && !row.querySelector('.ing-name').value.trim();
+            });
+            if (allIngEmpty) ingContainer.innerHTML = '';
+
+            const stepContainer = document.getElementById('form-steps-container');
+            const existingStepRows = Array.from(stepContainer.querySelectorAll('.step-row'));
+            const allStepsEmpty = existingStepRows.every(row => {
+                if (row.dataset.rowType === 'heading') return row.querySelector('.step-heading-title').value.trim() === '';
+                return row.querySelector('.step-text').value.trim() === '';
+            });
+            // 3. Regex für Mengen + Einheiten + Zutat im Fließtext (z. B. "500g Mascarpone", "250 g Quark", "2 Pck Vanillin")
+            const unitsPattern = '(?:kg|g|mg|ml|l|cl|dl|EL|TL|Prise|Prisen|Bund|Stück|Stk\\.?|Packung|Pck\\.?|Becher|Dose|Dosen|Glas|Gläser|Scheibe|Scheiben|Zehe|Zehen|Zweig|Zweige|Tasse|Tassen|Würfel|Msp\\.?)';
+            const inlineIngRegex = new RegExp(
+                `(\\d+(?:[.,]\\d+)?)\\s*(${unitsPattern})\\b\\s+([A-ZÄÖÜa-zäöüß][A-Za-zÄÖÜäöüß0-9\\s/-]{1,45})`,
+                'gi'
+            );
+            // Regex für Stückzahlen ohne Einheit vor bekannten Zutaten (z. B. "4 Eier", "2 Zwiebeln", "3 Äpfel")
+            const countOnlyIngRegex = /\b(\d+(?:[.,]\d+)?)\s+(Eier|Ei|Zwiebeln|Zwiebel|Äpfel|Apfel|Bananen|Banane|Kartoffeln|Kartoffel|Karotten|Karotte|Möhren|Möhre|Zitronen|Zitrone|Orangen|Orange|Tomaten|Tomate|Knoblauchzehen|Knoblauchzehe|Eigelb|Eiweiß)\b/gi;
+            const stopWords = new Set([
+                'cremig', 'steif', 'dazu', 'unterheben', 'unterrühren', 'rühren', 'verrühren', 'geben', 'hinzugeben',
+                'schlagen', 'geschlagen', 'mischen', 'vermengen', 'kneten', 'abgeschmeckt', 'abschmecken', 'würzen',
+                'mit', 'und', 'oder', 'in', 'auf', 'an', 'zu', 'zum', 'zur', 'dann', 'danach', 'anschließend',
+                'wieder', 'schön', 'fein', 'klein', 'langsam', 'vorsichtig', 'kurz', 'gut', 'alles', 'noch'
+            ]);
+
+            // Bekannte Zutaten & Lebensmittel ohne Mengenangabe (inkl. zusammengesetzter Wörter wie "-boden", "-glasur", "-marmelade")
+            const knownIngredientKeywords = new Set([
+                'biskuitboden', 'mürbeteigboden', 'teigboden', 'kuchenboden', 'boden',
+                'pudding', 'vanillepudding', 'schokopudding', 'erdbeeren', 'himbeeren', 'heidelbeeren', 'blaubeeren',
+                'äpfel', 'apfel', 'bananen', 'banane', 'birnen', 'birne', 'kirschen', 'pflaumen', 'zwetschgen',
+                'erdbeermarmelade', 'marmelade', 'konfitüre', 'gelee', 'honig', 'ahornsirup', 'agavendicksaft',
+                'sahnesteif', 'vanillezucker', 'vanillinzucker', 'backpulver', 'natron', 'hefe', 'zimt', 'kardamom',
+                'kakao', 'kakaopulver', 'schokolade', 'kuvertüre', 'glasur', 'schokoglasur', 'joghurtglasur',
+                'joghurt', 'naturjoghurt', 'quark', 'mascarpone', 'frischkäse', 'schmand', 'sahne', 'schlagsahne',
+                'butter', 'margarine', 'öl', 'olivenöl', 'rapsöl', 'kokosöl', 'milch', 'hafermilch', 'ei', 'eier',
+                'mehl', 'zucker', 'puderzucker', 'salz', 'pfeffer', 'wasser', 'zitrone', 'zitronensaft', 'vanille',
+                'nüsse', 'walnüsse', 'haselnüsse', 'mandeln', 'kokosraspeln', 'streusel', 'hagelzucker',
+                'grünkohl', 'rotkohl', 'wirsing', 'kohl', 'speck', 'durchwachsener speck', 'durchwachsenen speck',
+                'senf', 'schweineschmalz', 'schmalz', 'zwiebel', 'zwiebeln', 'kassler', 'kohlwurst', 'mettwurst',
+                'haferflocken', 'kartoffeln', 'kartoffel', 'knoblauch', 'brühe', 'gemüsebrühe', 'fleischbrühe'
+            ]);
+
+            const compoundIngredientSuffixPattern = '(?:boden|teig|creme|füllung|glasur|guss|marmelade|konfitüre|mus|soße|sauce|dressing|zucker|pulver|flocken|raspeln|nüsse|kerne|beeren|saft|sirup|milch|butter|öl|käse|sahne|kohl|speck|schmalz|zwiebeln?|wurst|kassler|senf)';
+
+            let addedIngredients = 0;
+            let addedSteps = 0;
+            const seenIngredientKeys = new Set();
+
+            function recordIngredientRow(amount, unit, name) {
+                const cleanName = String(name || '').replace(/[,.;:!?]+$/, '').trim();
+                if (!cleanName) return;
+                const dedupKey = `${String(amount || '').trim().toLowerCase()}|${String(unit || '').trim().toLowerCase()}|${cleanName.toLowerCase()}`;
+                if (seenIngredientKeys.has(dedupKey)) return;
+                seenIngredientKeys.add(dedupKey);
+                addIngredientRow(amount, unit, cleanName);
+                addedIngredients++;
+            }
+
+            function extractUnquantifiedIngredients(segmentText) {
+                // Splitte an Satzzeichen, Kommas, "und", "dann", "danach", "anschließend", "mit", "auf", "in", "für"
+                const chunks = segmentText
+                    .split(/(?:[,.;!?]+|\b(?:und|oder|dann|danach|anschließend|sowie|mit|auf|in|an|zu|zum|zur|für)\b)/gi)
+                    .map(c => c.trim())
+                    .filter(Boolean);
+
+                chunks.forEach(chunk => {
+                    // Überspringe Chunks, die bereits eine Mengenangabe mit Einheit enthalten
+                    if (new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(${unitsPattern})\\b`, 'i').test(chunk)) {
+                        return;
+                    }
+
+                    // Bereinige Füllwörter/Verben an den Rändern (inkl. typischer Chat-/Kochverben)
+                    const cleanedChunk = chunk
+                        .replace(/^(?:hi|moin|hallo|servus|man\s+nehme|nehme|genau|oben|unten|drauf|darauf|hier|dazu|noch|schon|einfach|kurz|gut|fein|dünn|dick|langsam|vorsichtig|bitte|erst|zuerst|dann|danach|ist|sind|habe|hab|hat|hatte|machen|gemacht|geben|gegeben|nehmen|genommen|stellen|gestellt|streichen|gestrichen|schmeckt|abgeschmeckt|abschmecken|rühren|verrühren|heben|unterheben|schlagen|geschlagen|auskochen|hinzufügen|hinzufügden|köcheln|andicken|reinkommt|kommt|fertig)\b/gi, '')
+                        .replace(/\b(?:drauf|darauf|dazu|gemacht|gegeben|genommen|gestellt|gestrichen|abgeschmeckt|abschmecken|rühren|verrühren|heben|unterheben|schlagen|geschlagen|schmeckt|ist|sind|habe|hab|hat|auskochen|hinzufügen|hinzufügden|köcheln|andicken|reinkommt|kommt)\s*$/gi, '')
+                        .trim();
+
+                    if (!cleanedChunk || cleanedChunk.length < 2) return;
+
+                    const words = cleanedChunk
+                        .split(/\s+/)
+                        .map(w => w.replace(/^[^A-ZÄÖÜa-zäöüß0-9/]+|[^A-ZÄÖÜa-zäöüß0-9/]+$/g, ''))
+                        .filter(Boolean);
+
+                    if (words.length === 0 || words.length > 4) return;
+
+                    // Prüfe, ob ein Wort oder eine Wortgruppe eine bekannte Zutat oder ein Lebensmittel-Kompositum ist
+                    for (let i = 0; i < words.length; i++) {
+                        const wLower = words[i].toLowerCase();
+                        const wSingular = wLower.endsWith('en') && wLower.length > 5 ? wLower.slice(0, -2) : wLower;
+                        const isKnownWord = knownIngredientKeywords.has(wLower) || knownIngredientKeywords.has(wSingular);
+                        const isCompoundFood = new RegExp(`(${compoundIngredientSuffixPattern})$`, 'i').test(wLower);
+
+                        if (isKnownWord || isCompoundFood) {
+                            // Nimm zusammenhängende Zutatenteile (z. B. "durchwachsenen Speck" oder "Joghurt/ Schoko Glasur")
+                            const startIdx = Math.max(0, i - 1);
+                            const prevLower = startIdx < i ? words[startIdx].toLowerCase() : '';
+                            const includePrev = startIdx < i && (
+                                isCompoundFood ||
+                                /glasur|creme|füllung|teig|boden|marmelade|pudding|zucker|butter|sahne|milch|öl|nüsse|beeren|speck|kohl|wurst|zwiebeln?/i.test(prevLower) ||
+                                knownIngredientKeywords.has(prevLower)
+                            );
+
+                            let candidateWords = words.slice(includePrev ? startIdx : i);
+                            const afterIdx = i + 1;
+                            if (afterIdx < words.length) {
+                                const nextLower = words[afterIdx].toLowerCase();
+                                if (/glasur|creme|füllung|teig|boden|marmelade|pudding|zucker|butter|sahne|milch|öl/i.test(nextLower)) {
+                                    candidateWords = words.slice(includePrev ? startIdx : i, afterIdx + 1);
+                                }
+                            }
+
+                            const candidateName = candidateWords
+                                .join(' ')
+                                .replace(/\s*\/\s*/g, '/')
+                                .trim();
+
+                            if (candidateName.length >= 2) {
+                                recordIngredientRow('', '', candidateName);
+                            }
+                            break;
+                        }
+                    }
+                });
+            }
+
+            normalizedBlocks.forEach(block => {
+                if (isSectionHeadingLine(block)) {
+                    const headingTitle = block.replace(/:\s*$/, '').trim();
+                    addIngredientHeadingRow(headingTitle);
+                    addStepHeadingRow(headingTitle);
+                    return;
+                }
+
+                // 1. Mengen-Zutaten-Paare mit Zahl + Einheit aus diesem Absatz herausziehen
+                let match;
+                inlineIngRegex.lastIndex = 0;
+                while ((match = inlineIngRegex.exec(block)) !== null) {
+                    const amount = match[1].trim();
+                    const unit = match[2].trim();
+                    const rawWords = match[3].trim().split(/\s+/);
+
+                    const cleanWords = [];
+                    for (let i = 0; i < rawWords.length; i++) {
+                        const wClean = rawWords[i].replace(/[,.;:!?]+$/, '');
+                        if (i > 0 && stopWords.has(wClean.toLowerCase())) {
+                            break;
+                        }
+                        if (wClean) cleanWords.push(wClean);
+                        if (/[.,;:!?]$/.test(rawWords[i])) break;
+                    }
+
+                    const ingName = cleanWords.join(' ').trim();
+                    if (ingName) {
+                        recordIngredientRow(amount, unit, ingName);
+                    }
+                }
+
+                // 1b. Stückzahlen ohne explizite Einheit erfassen (z. B. "4 Eier", "2 Zwiebeln")
+                let countMatch;
+                countOnlyIngRegex.lastIndex = 0;
+                while ((countMatch = countOnlyIngRegex.exec(block)) !== null) {
+                    recordIngredientRow(countMatch[1].trim(), '', countMatch[2].trim());
+                }
+
+                // 2. Zusätzlich Zutaten ohne Mengenangabe erkennen (z. B. "Speck", "Wasser", "Grünkohl", "Senf", "Schweineschmalz", "Zwiebeln", "Kassler", "Kohlwurst", "Haferflocken")
+                extractUnquantifiedIngredients(block);
+
+                // 3. Reine Zutaten-Aufzählungen (z. B. "130g Mehl, 250ml Milch, 2 Pck Vanillin, 4 Eier, 50g Zucker, 30g Butter") nicht als Zubereitungsschritt einfügen
+                const commaParts = block.split(',').map(p => p.trim()).filter(Boolean);
+                const isPureIngredientList = commaParts.length >= 2 && commaParts.every(part =>
+                    /^\d+(?:[.,]\d+)?\s*[A-ZÄÖÜa-zäöüß]/.test(part) && part.split(/\s+/).length <= 5
+                );
+                if (isPureIngredientList) {
+                    return;
+                }
+
+                // 4. Sätze des Absatzes als Zubereitungsschritte übernehmen
+                const sentences = block
+                    .split(/(?<=[.!?])\s+/)
+                    .map(s => s.replace(/^\d+[\.\)]\s*/, '').trim())
+                    .filter(s => s.length > 2);
+
+                sentences.forEach(sentence => {
+                    addStepRow(sentence);
+                    addedSteps++;
+                });
+            });
+
+            addIngredientRow();
+            document.getElementById('smart-import-text').value = '';
+            showToast(`Aus Fließtext erkannt: ${addedIngredients} Zutat${addedIngredients === 1 ? '' : 'en'} & ${addedSteps} Schritt${addedSteps === 1 ? '' : 'e'}!`);
+        }
+
+        function applyTextToSteps() {
+            const raw = document.getElementById('smart-import-text').value.trim();
+            if (!raw) {
+                showToast('Bitte erst einen Bereich scannen oder Text einfügen', 'error');
+                return;
+            }
+            const rawLines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (rawLines.length === 0) return;
+
+            // Zeilen zunächst an Satzzeichen (., !, ?) in einzelne Schritte aufteilen,
+            // wenn mehrere Sätze hintereinander in einer Zeile stehen
+            const items = [];
+            rawLines.forEach(line => {
+                if (isSectionHeadingLine(line)) {
+                    items.push(line);
+                    return;
+                }
+                const normalizedLine = line
+                    .replace(/([a-zäöüß0-9\)])([.!?])([A-ZÄÖÜ])/g, '$1$2 $3')
+                    .replace(/\b(\d+)[oO](?=\s*(?:min|minuten|std|stunden|sek|sekunden|grad|°)\b)/gi, '$10');
+
+                const sentences = normalizedLine
+                    .split(/(?<=[.!?])\s+/)
+                    .map(s => s.replace(/^\d+[\.\)]\s*/, '').trim())
+                    .filter(Boolean);
+
+                sentences.forEach(s => items.push(s));
+            });
+
+            if (items.length === 0) return;
+
+            // Leere Platzhalter-Zeilen entfernen, falls der Nutzer noch nichts eingetragen hat
+            const container = document.getElementById('form-steps-container');
+            const existingRows = Array.from(container.querySelectorAll('.step-row'));
+            const allEmpty = existingRows.every(row => {
+                const val = row.dataset.rowType === 'heading'
+                    ? row.querySelector('.step-heading-title').value.trim()
+                    : row.querySelector('.step-text').value.trim();
+                return val === '';
+            });
+            if (allEmpty) {
+                container.innerHTML = '';
+            }
+
+            let addedSteps = 0;
+            let addedHeadings = 0;
+
+            items.forEach(entry => {
+                if (isSectionHeadingLine(entry)) {
+                    const headingTitle = entry.replace(/:\s*$/, '').trim();
+                    addStepHeadingRow(headingTitle);
+                    addedHeadings++;
+                } else {
+                    const cleanedStep = entry.replace(/^\d+[\.\)]\s*/, '').trim();
+                    if (cleanedStep) {
+                        addStepRow(cleanedStep);
+                        addedSteps++;
+                    }
+                }
+            });
+
+            document.getElementById('smart-import-text').value = '';
+            showToast(`${addedSteps} Schritt${addedSteps === 1 ? '' : 'e'}${addedHeadings > 0 ? ` & ${addedHeadings} Überschrift${addedHeadings === 1 ? '' : 'en'}` : ''} übernommen!`);
+        }
+
+        function parseSmartText(replaceExisting) {
+            const raw = document.getElementById('smart-import-text').value.trim();
+            if (!raw) {
+                showToast('Bitte erst einen Bereich scannen oder Text einfügen', 'error');
+                return;
+            }
+
+            const knownUnits = [
+                'g', 'kg', 'mg', 'ml', 'l', 'cl', 'dl',
+                'el', 'tl', 'prise', 'prisen', 'bund', 'stück', 'stk', 'stk.',
+                'packung', 'pck', 'pck.', 'becher', 'dose', 'dosen', 'glas', 'gläser',
+                'scheibe', 'scheiben', 'zehe', 'zehen', 'zweig', 'zweige', 'tasse', 'tassen', 'würfel', 'messerspitze', 'msp'
+            ];
+
+            // Zeilen sowie kommagetrennte Aufzählungen (z. B. "130g Mehl, 250ml Milch, 2 Pck Vanillin") aufteilen
+            const lines = raw
+                .split(/\r?\n/)
+                .flatMap(line => {
+                    const trimmed = line.trim();
+                    if (isSectionHeadingLine(trimmed)) return [trimmed];
+                    // Nur an Kommas trennen, wenn danach eine weitere Zutat beginnt (keine Dezimalzahlen wie 1,5)
+                    return trimmed.split(/,(?!\d)\s*/);
+                })
+                .map(l => l.replace(/^[-•*]\s*/, '').trim())
+                .filter(Boolean);
+            if (lines.length === 0) return;
+
+            const container = document.getElementById('form-ingredients-container');
+            if (replaceExisting) {
+                container.innerHTML = '';
+            } else {
+                // Leere Start-Zeilen entfernen, falls alle noch leer sind
+                const existingRows = Array.from(container.querySelectorAll('.ingredient-row'));
+                const allEmpty = existingRows.every(row => {
+                    if (row.dataset.rowType === 'heading') {
+                        return row.querySelector('.ing-heading-title').value.trim() === '';
+                    }
+                    return !row.querySelector('.ing-amount').value.trim() &&
+                           !row.querySelector('.ing-unit').value.trim() &&
+                           !row.querySelector('.ing-name').value.trim();
+                });
+                if (allEmpty) {
+                    container.innerHTML = '';
+                }
+            }
+
+            let addedItems = 0;
+            let addedHeadings = 0;
+
+            lines.forEach(line => {
+                if (isSectionHeadingLine(line)) {
+                    const headingTitle = line.replace(/:\s*$/, '').trim();
+                    addIngredientHeadingRow(headingTitle);
+                    addedHeadings++;
+                    return;
+                }
+
+                // Häufige OCR-Verwechslungen bei Ziffern vor Einheiten korrigieren (z. B. "5og" -> "50g", "13Og" -> "130g")
+                const normalizedLine = line.replace(/^(\d+)[oO](?=\s*(?:g|kg|mg|ml|l|cl|dl|el|tl|pck|stk)\b)/i, '$10');
+
+                const match = normalizedLine.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)\s*(.*)$/);
+                if (match) {
+                    const rawAmount = match[1].trim();
+                    const rest = match[2].trim();
+
+                    if (/^(prise|prisen|messerspitze|msp|spritzer)\b/i.test(rest)) {
+                        addIngredientRow('', '', normalizedLine);
+                        addedItems++;
+                        return;
+                    }
+
+                    // Einheit auch dann erkennen, wenn kein Leerzeichen nach der Zahl steht (z. B. "130g Mehl" oder "250ml Milch")
+                    const unitNameMatch = rest.match(/^([A-Za-zÄÖÜäöüß.]+)\s+(.+)$/);
+                    const firstWordLower = unitNameMatch ? unitNameMatch[1].toLowerCase() : '';
+
+                    if (unitNameMatch && knownUnits.includes(firstWordLower)) {
+                        const unit = unitNameMatch[1];
+                        const name = unitNameMatch[2].trim();
+                        addIngredientRow(rawAmount, unit, name);
+                    } else {
+                        addIngredientRow(rawAmount, '', rest);
+                    }
+                    addedItems++;
+                } else {
+                    addIngredientRow('', '', normalizedLine);
+                    addedItems++;
+                }
+            });
+
+            document.getElementById('smart-import-text').value = '';
+            showToast(`${addedItems} Zutat${addedItems === 1 ? '' : 'en'}${addedHeadings > 0 ? ` & ${addedHeadings} Überschrift${addedHeadings === 1 ? '' : 'en'}` : ''} übernommen!`);
+        }
+
+        function saveRecipeForm(event) {
+            event.preventDefault();
+
+            const idInput = document.getElementById('form-recipe-id').value;
+            const title = document.getElementById('form-title').value.trim();
+            const category = document.getElementById('form-category').value;
+            const basePortions = Math.max(1, parseFloat(document.getElementById('form-portions').value) || 4);
+            const prepTime = document.getElementById('form-prep-time').value.trim();
+
+            if (!title) {
+                showToast('Bitte einen Rezepttitel eingeben', 'error');
+                return;
+            }
+
+            const ingredients = [];
+            document.querySelectorAll('#form-ingredients-container .ingredient-row').forEach(row => {
+                if (row.dataset.rowType === 'heading') {
+                    const headingTitle = row.querySelector('.ing-heading-title').value.trim();
+                    if (headingTitle) {
+                        ingredients.push({ type: 'heading', title: headingTitle });
+                    }
+                } else {
+                    const amountVal = row.querySelector('.ing-amount').value.trim();
+                    const unitVal = row.querySelector('.ing-unit').value.trim();
+                    const nameVal = row.querySelector('.ing-name').value.trim();
+
+                    if (nameVal) {
+                        const parsedNum = parseNumericOrFraction(amountVal);
+                        ingredients.push({
+                            type: 'item',
+                            amount: (parsedNum !== null && parsedNum > 0) ? parsedNum : null,
+                            unit: unitVal,
+                            name: nameVal
+                        });
+                    }
+                }
+            });
+
+            const hasRealIngredient = ingredients.some(ing => ing.type === 'item');
+            if (!hasRealIngredient) {
+                showToast('Bitte mindestens eine Zutat angeben', 'error');
+                return;
+            }
+
+            const steps = [];
+            document.querySelectorAll('#form-steps-container .step-row').forEach(row => {
+                if (row.dataset.rowType === 'heading') {
+                    const headingTitle = row.querySelector('.step-heading-title').value.trim();
+                    if (headingTitle) {
+                        steps.push({ type: 'heading', title: headingTitle });
+                    }
+                } else {
+                    const stepText = row.querySelector('.step-text').value
+                        .replace(/^\d+[\.\)]\s*/, '')
+                        .trim();
+                    if (stepText) {
+                        steps.push({ type: 'step', text: stepText });
+                    }
+                }
+            });
+
+            const hasRealStep = steps.some(st => st.type === 'step');
+            if (!hasRealStep) {
+                showToast('Bitte mindestens einen Zubereitungsschritt angeben', 'error');
+                return;
+            }
+
+            const recipeObj = {
+                id: idInput || 'rec-' + Date.now(),
+                title,
+                category,
+                prepTime,
+                basePortions,
+                image: formImageBase64,
+                ingredients,
+                steps
+            };
+
+            if (idInput) {
+                const idx = recipes.findIndex(r => r.id === idInput);
+                if (idx !== -1) recipes[idx] = recipeObj;
+                showToast('Änderungen gespeichert!');
+            } else {
+                recipes.unshift(recipeObj);
+                showToast('Neues Rezept gespeichert!');
+            }
+
+            saveRecipesToStorage();
+            openRecipeDetail(recipeObj.id);
+        }
+
+        /* ==========================================================================
+           4. EINKAUFSLISTE
+           ========================================================================== */
+        function updateShoppingBadges() {
+            const openCount = shoppingList.filter(item => !item.checked).length;
+            const deskBadge = document.getElementById('badge-desk-shopping');
+            const mobBadge = document.getElementById('badge-mob-shopping');
+
+            [deskBadge, mobBadge].forEach(badge => {
+                if (!badge) return;
+                if (openCount > 0) {
+                    badge.textContent = openCount > 99 ? '99+' : String(openCount);
+                    badge.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                }
+            });
+        }
+
+        function renderShoppingList() {
+            const container = document.getElementById('shopping-list-container');
+            const empty = document.getElementById('shopping-empty');
+            const clearCheckedBtn = document.getElementById('btn-clear-checked');
+            const clearAllBtn = document.getElementById('btn-clear-all-shopping');
+
+            updateShoppingBadges();
+
+            const hasAny = shoppingList.length > 0;
+            const hasChecked = shoppingList.some(i => i.checked);
+
+            if (clearCheckedBtn) clearCheckedBtn.classList.toggle('hidden', !hasChecked);
+            if (clearAllBtn) clearAllBtn.classList.toggle('hidden', !hasAny);
+
+            if (!hasAny) {
+                container.innerHTML = '';
+                container.classList.add('hidden');
+                empty.classList.remove('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            empty.classList.add('hidden');
+            container.classList.remove('hidden');
+
+            container.innerHTML = shoppingList.map(item => `
+                <div class="p-4 flex items-center gap-3.5 hover:bg-sand-50/70 transition-colors group">
+                    <button type="button" onclick="toggleShoppingItem('${item.id}')" aria-label="Artikel abhaken"
+                        class="w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-colors shrink-0 ${item.checked ? 'bg-sage-600 border-sage-600 text-white' : 'border-sand-300 hover:border-sage-500 bg-white'}">
+                        ${item.checked ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                    </button>
+                    <div onclick="toggleShoppingItem('${item.id}')" class="flex-1 min-w-0 cursor-pointer select-none">
+                        <span class="text-sm sm:text-base font-medium block truncate ${item.checked ? 'line-through text-sand-800/45' : 'text-sand-900'}">
+                            ${escapeHtml(item.text)}
+                        </span>
+                        ${item.source ? `<span class="text-[11px] text-sand-800/55 block truncate">${escapeHtml(item.source)}</span>` : ''}
+                    </div>
+                    <button type="button" onclick="removeShoppingItem('${item.id}')" aria-label="Artikel löschen"
+                        class="p-2 rounded-xl text-sand-800/40 hover:text-terracotta-600 hover:bg-terracotta-50 transition-colors shrink-0">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function addManualShoppingItem(event) {
+            event.preventDefault();
+            const input = document.getElementById('manual-shopping-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            shoppingList.unshift({
+                id: 'shop-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                text,
+                source: 'Eigener Eintrag',
+                checked: false
+            });
+            input.value = '';
+            saveShoppingToStorage();
+            renderShoppingList();
+            showToast('Artikel hinzugefügt');
+        }
+
+        function toggleShoppingItem(id) {
+            const item = shoppingList.find(i => i.id === id);
+            if (!item) return;
+            item.checked = !item.checked;
+            saveShoppingToStorage();
+            renderShoppingList();
+        }
+
+        function removeShoppingItem(id) {
+            shoppingList = shoppingList.filter(i => i.id !== id);
+            saveShoppingToStorage();
+            renderShoppingList();
+        }
+
+        function clearCheckedShopping() {
+            shoppingList = shoppingList.filter(i => !i.checked);
+            saveShoppingToStorage();
+            renderShoppingList();
+            showToast('Abgehakte Artikel entfernt');
+        }
+
+        function clearAllShopping() {
+            openConfirmModal(
+                'Einkaufsliste leeren?',
+                'Möchtest du wirklich alle Einträge von deiner Einkaufsliste löschen?',
+                () => {
+                    shoppingList = [];
+                    saveShoppingToStorage();
+                    renderShoppingList();
+                    showToast('Einkaufsliste geleert');
+                }
+            );
+        }
+
+        /* ==========================================================================
+           5. BACKUP, EXPORT & IMPORT
+           ========================================================================== */
+        function updateStorageStats() {
+            const raw = localStorage.getItem(STORAGE_KEY_RECIPES) || '';
+            const kb = Math.round((raw.length * 2) / 1024);
+            document.getElementById('storage-stats').textContent =
+                `Aktuell gespeichert: ${recipes.length} Rezept${recipes.length === 1 ? '' : 'e'} (ca. ${kb} KB im Browser-Speicher)`;
+        }
+
+        function exportBackupJSON() {
+            const payload = {
+                app: 'Küchenfreund',
+                exportedAt: new Date().toISOString(),
+                recipes,
+                shoppingList
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'kuechenfreund-backup.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('JSON-Backup heruntergeladen!');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const importedRecipes = Array.isArray(parsed) ? parsed : parsed.recipes;
+
+                    if (!Array.isArray(importedRecipes)) {
+                        throw new Error('Ungültiges Backup-Format');
+                    }
+
+                    openConfirmModal(
+                        'Backup einspielen?',
+                        `Es wurden ${importedRecipes.length} Rezepte in der Sicherungsdatei gefunden. Möchtest du deine aktuelle Sammlung durch dieses Backup ersetzen?`,
+                        () => {
+                            recipes = importedRecipes;
+                            if (Array.isArray(parsed.shoppingList)) {
+                                shoppingList = parsed.shoppingList;
+                                saveShoppingToStorage();
+                            }
+                            saveRecipesToStorage();
+                            updateStorageStats();
+                            showToast(`${recipes.length} Rezepte erfolgreich wiederhergestellt!`);
+                            switchTab('recipes');
+                        },
+                        'Einspielen'
+                    );
+                } catch (err) {
+                    showToast('Fehler: Die Datei ist kein gültiges Küchenfreund-Backup.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function downloadStandaloneHTML() {
+            const clone = document.documentElement.cloneNode(true);
+
+            const embeddedScript = clone.querySelector('#embedded-recipes-data');
+            if (embeddedScript) {
+                const safeJson = JSON.stringify(recipes, null, 2).replace(/<\/script>/gi, '<\\/script>');
+                embeddedScript.textContent = '\n' + safeJson + '\n';
+            }
+
+            const toastContainer = clone.querySelector('#toast-container');
+            if (toastContainer) toastContainer.innerHTML = '';
+
+            const htmlString = '<!DOCTYPE html>\n' + clone.outerHTML;
+            const blob = new Blob([htmlString], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'rezeptbuch.html';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('rezeptbuch.html wurde heruntergeladen!');
+        }
+
+        /* ==========================================================================
+           APP-START
+           ========================================================================== */
+        window.onload = function() {
+            loadData();
+            renderCategoryFilters();
+            renderRecipeGrid();
+            updateShoppingBadges();
+            lucide.createIcons();
+        };
+    </script>
+<script>
+async function normalizeGermanCasingIfAllCaps(text) {
+  const checkbox = document.getElementById('normalize-caps-checkbox');
+  if (!text || (checkbox && !checkbox.checked)) return text;
+  if (!isMostlyUppercaseText(text)) return text;
+
+  try {
+    const result = await fetchWithRetry('/.netlify/functions/recipe-ai', {
+      mode: 'normalize',
+      text
+    });
+    return String(result?.text || '').trim() ||
+      applyGermanFallbackCasing(text);
+  } catch (error) {
+    return applyGermanFallbackCasing(text);
+  }
+}
+
+async function runAiHandwritingOnCroppedImage(imageDataUrl) {
+  setImportButtonsDisabled(true);
+  setOcrProgress(true, 'Text & Handschrift werden mit KI gelesen...', 25);
+
+  try {
+    const base64Data = String(imageDataUrl).split(',')[1] || '';
+    const result = await fetchWithRetry('/.netlify/functions/recipe-ai', {
+      mode: 'handwriting',
+      mimeType: 'image/png',
+      imageBase64: base64Data
+    });
+
+    let extracted = String(result?.text || '').trim();
+
+    if (extracted) {
+      setOcrProgress(true, 'Rechtschreibung wird angepasst...', 85);
+      extracted = await normalizeGermanCasingIfAllCaps(extracted);
+    }
+
+    setOcrProgress(true, 'Fertig', 100);
+    const textarea = document.getElementById('smart-import-text');
+
+    if (extracted) {
+      textarea.value = textarea.value.trim()
+        ? `${textarea.value.trim()}\n${extracted}`
+        : extracted;
+      showToast('Handschrift erfolgreich ausgelesen!');
+    } else {
+      showToast('Die Handschrift konnte nicht eindeutig erkannt werden.', 'error');
+    }
+  } catch (error) {
+    console.error('KI-Handschrift-Fehler:', error);
+    showToast(
+      error?.message
+        ? `KI-Scan fehlgeschlagen: ${error.message}`
+        : 'KI-Handschrift-Erkennung aktuell nicht verfügbar.',
+      'error'
+    );
+  } finally {
+    setImportButtonsDisabled(false);
+    setOcrProgress(false);
+  }
+}
+</script>
+    <script src="./supabase-sync.js"></script>
+</body>
+</html>
